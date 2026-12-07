@@ -1,5 +1,9 @@
 # FPGA 體感切水果：紅色手套追蹤
 
+## VGA 遊戲與上板測試
+
+下載 `main` 的完整專案，用 `hardware/ov7670-nexys-a7/build.tcl` 重新建置並燒錄。接上 VGA 螢幕，把 **SW2 撥到 ON** 看全螢幕攝影機影像，撥回 **OFF** 回到遊戲畫面。步驟、接線與延遲驗收都在[上板教學](hardware/ov7670-nexys-a7/README.md)。
+
 ## Windows 快速開始：用 USB 看攝影機截圖
 
 1. 在 GitHub 點 **Code → Download ZIP**，把整份專案解壓縮到 `C:\fpga`。GitHub ZIP 預設解出 `fpga-fruit-game-main` 資料夾。如果你的資料夾名稱或位置不同，改下面兩處路徑。

@@ -14,9 +14,7 @@ module camera_tracker_top (
     input wire usb_uart_rx,
     output wire usb_uart_tx
 );
-    reg [2:0] xclk_counter = 0;
-    always @(posedge clk100mhz) xclk_counter <= xclk_counter + 1'b1;
-    assign cam_xclk = xclk_counter[2]; // 12.5 MHz
+    ov7670_xclk camera_clock (.clk100mhz(clk100mhz), .xclk(cam_xclk));
     assign cam_pwdn = 1'b0;
 
     wire scl_low, sda_low, configured, no_ack;

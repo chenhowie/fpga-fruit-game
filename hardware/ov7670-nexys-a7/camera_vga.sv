@@ -13,31 +13,36 @@ module camera_vga (
     output reg vga_hsync = 1,
     output reg vga_vsync = 1
 );
-    // Only the completed back buffer can become the new front buffer.
-    // The camera skips frames while it waits for VGA to release the old one.
+    // Transfer ownership of a full frame during VGA vertical blanking.
+    // The camera can reclaim the released bank up to its next first pixel.
     reg published_bank = 0;
     reg display_bank = 0;
-    reg capturing = 1;
+    reg frame_started = 0;
+    reg capturing = 0;
     (* ASYNC_REG = "TRUE" *) reg [1:0] display_sync = 0;
     (* ASYNC_REG = "TRUE" *) reg [1:0] published_sync = 0;
 
     wire [16:0] camera_row = {9'b0, pixel_y[8:1]};
     wire [16:0] write_address = (camera_row << 8) + (camera_row << 6)
                                + {8'b0, pixel_x[9:1]};
-    wire write_enable = !cam_reset && capturing && pixel_valid && !pixel_x[0] && !pixel_y[0];
+    wire bank_available = display_sync[1] == published_bank;
+    wire take_first_pixel = !frame_started && bank_available;
+    wire write_enable = !cam_reset && !frame_end && pixel_valid &&
+                        (capturing || take_first_pixel) && !pixel_x[0] && !pixel_y[0];
 
     always @(posedge cam_clk) begin
         display_sync <= {display_sync[0], display_bank};
         if (cam_reset) begin
             published_bank <= 0;
-            capturing <= 1;
+            frame_started <= 0;
+            capturing <= 0;
         end else if (frame_end) begin
-            if (capturing && frame_ok) begin
-                published_bank <= !published_bank;
-                capturing <= 0;
-            end else if (!capturing && display_sync[1] == published_bank) begin
-                capturing <= 1;
-            end
+            if (capturing && frame_ok) published_bank <= !published_bank;
+            frame_started <= 0;
+            capturing <= 0;
+        end else if (pixel_valid && !frame_started) begin
+            frame_started <= 1;
+            capturing <= bank_available;
         end
     end
 
@@ -86,15 +91,14 @@ module camera_vga (
         else if (x < 480) test_color <= 12'h00F;
         else test_color <= 12'hFFF;
 
+        if (y >= 480 && published_sync[1] != display_bank) begin
+            display_bank <= published_sync[1];
+            showing_camera <= 1;
+        end
+
         if (x == 799) begin
             x <= 0;
-            if (y == 524) begin
-                y <= 0;
-                if (published_sync[1] != display_bank) begin
-                    display_bank <= published_sync[1];
-                    showing_camera <= 1;
-                end
-            end else y <= y + 1'b1;
+            y <= (y == 524) ? 10'd0 : y + 1'b1;
         end else x <= x + 1'b1;
     end
 
