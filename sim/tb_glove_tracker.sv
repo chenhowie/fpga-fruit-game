@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 
-module tb_glove_tracker;
+module tb_glove_tracker #(
+    parameter bit SATURATED_RED_ONLY = 1'b0
+);
     localparam logic [11:0] GLOVE = 12'hf21;
     localparam logic [11:0] GRAY  = 12'h888;
 
@@ -24,7 +26,7 @@ module tb_glove_tracker;
 
     always #5 clk = ~clk;
 
-    glove_tracker dut (.*);
+    glove_tracker #(.SATURATED_RED_ONLY(SATURATED_RED_ONLY)) dut (.*);
 
     always @(posedge clk) begin
         cycle++;
@@ -107,7 +109,7 @@ module tb_glove_tracker;
 
         // Fifteen extra pixels plus the one sent while busy make sixteen.
         for (int x = 101; x <= 115; x++)
-            drive_pixel(x, 80, 12'h853, 1'b1);
+            drive_pixel(x, 80, SATURATED_RED_ONLY ? 12'h843 : 12'h853, 1'b1);
         drive_pixel(0, 0, GLOVE, 1'b0, 1'b0, 1'b1);
         expect_result("next frame accumulated during division", 1'b1, 107, 80);
 
@@ -131,6 +133,21 @@ module tb_glove_tracker;
         for (int x = 304; x < 320; x++)
             drive_pixel(x, 239, GLOVE, 1'b1, 1'b1, x == 319);
         expect_result("bottom-right target and frame counter cleared", 1'b1, 311, 239);
+
+        if (SATURATED_RED_ONLY) begin
+            // Each of these skin-like colors passed the original delta check.
+            for (int x = 100; x < 132; x++)
+                drive_pixel(x, 90, 12'hda9, 1'b0, 1'b1, x == 131);
+            expect_result("skin-toned region alone", 1'b0, 0, 0);
+
+            for (int x = 200; x < 248; x++)
+                drive_pixel(x, 140, x[0] ? 12'hc86 : 12'ha64, 1'b0);
+            drive_pixel(248, 140, 12'hf7a, 1'b0); // Pink cast: too much blue.
+            drive_pixel(249, 140, 12'hf80, 1'b0); // Doubling green must not wrap.
+            for (int x = 20; x < 36; x++)
+                drive_pixel(x, 30, GLOVE, 1'b1, 1'b1, x == 35);
+            expect_result("glove centroid with skin-toned distractors", 1'b1, 27, 30);
+        end
 
         $display("PASS all glove_tracker tests");
         $finish;

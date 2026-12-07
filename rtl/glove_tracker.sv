@@ -4,6 +4,7 @@ module glove_tracker #(
     parameter int FRAME_WIDTH  = 320,
     parameter int FRAME_HEIGHT = 240,
     parameter int MIN_PIXELS   = 16,
+    parameter bit SATURATED_RED_ONLY = 1'b0,
     localparam int X_BITS = (FRAME_WIDTH  > 1) ? $clog2(FRAME_WIDTH)  : 1,
     localparam int Y_BITS = (FRAME_HEIGHT > 1) ? $clog2(FRAME_HEIGHT) : 1
 ) (
@@ -39,9 +40,13 @@ module glove_tracker #(
     assign green = {1'b0, pixel_rgb[7:4]};
     assign blue  = {1'b0, pixel_rgb[3:0]};
     assign delta = {1'b0, red_delta};
+    // The board enables this ratio check to reject less saturated skin tones.
+    // The concatenations double the 4-bit channels without overflow.
     assign pixel_match = pixel_valid && red >= {1'b0, red_min} &&
                          red > green && red > blue &&
-                         red >= green + delta && red >= blue + delta;
+                         red >= green + delta && red >= blue + delta &&
+                         (!SATURATED_RED_ONLY ||
+                          (red >= {green[3:0], 1'b0} && red >= {blue[3:0], 1'b0}));
 
     // Include the current pixel when frame_end and pixel_valid coincide.
     assign next_count = count + COUNT_BITS'(pixel_match);

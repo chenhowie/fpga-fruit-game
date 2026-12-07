@@ -47,7 +47,9 @@ module camera_tracker_top (
         .frame_end(frame_end), .frame_ok(frame_ok), .pixel_x(pixel_x),
         .pixel_y(pixel_y), .pixel_rgb(pixel_rgb)
     );
-    glove_tracker #(.FRAME_WIDTH(640), .FRAME_HEIGHT(480)) tracker (
+    glove_tracker #(
+        .FRAME_WIDTH(640), .FRAME_HEIGHT(480), .SATURATED_RED_ONLY(1'b1)
+    ) tracker (
         .clk(cam_pclk), .rst(reset_capture), .pixel_valid(pixel_valid),
         .pixel_x(pixel_x), .pixel_y(pixel_y), .pixel_rgb(pixel_rgb),
         .red_min(4'd8), .red_delta(4'd3), .frame_end(frame_end),
