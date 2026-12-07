@@ -7,7 +7,7 @@ module game_display (
     input wire [1:0] lives, combo, difficulty,
     input wire [11:0] score, best,
     output reg [11:0] color,
-    output wire camera_pixel
+    output reg overlay_pixel
 );
     localparam [87:0] SCORE_LABEL = "SCORE      ";
     localparam [87:0] BEST_LABEL  = "BEST       ";
@@ -74,8 +74,8 @@ module game_display (
     wire [9:0] cursor_dy = y >= {1'b0,cursor_y} ? y - {1'b0,cursor_y} : {1'b0,cursor_y} - y;
     wire cursor = cursor_visible &&
                   ((cursor_dx <= 1 && cursor_dy <= 10) || (cursor_dy <= 1 && cursor_dx <= 10));
-    wire pip = x >= 464 && x < 624 && y >= 344 && y < 464;
-    assign camera_pixel = pip && !cursor;
+    wire cursor_border = cursor_visible &&
+                         ((cursor_dx <= 2 && cursor_dy <= 11) || (cursor_dy <= 2 && cursor_dx <= 11));
 
     // HUD cells use 2x2 pixels per glyph dot, with eight dots per cell.
     wire [5:0] hud_cell = x[9:4];
@@ -111,28 +111,35 @@ module game_display (
             else if (y >= 216 && y < 230) panel_ch = START_LABEL[87-8*panel_cell -: 8];
         end
 
-        color = y[5] ? 12'h124 : 12'h135;
-        if (x[5:0] == 0 || y[5:0] == 0) color = 12'h246;
-        if (x >= 461 && x < 627 && y >= 341 && y < 467) color = 12'h7bc;
+        overlay_pixel = 0;
+        color = 12'h000;
 
         if (playing && target_active && target_dx <= 22 && target_dy <= 22 && target_diag <= 34) begin
+            overlay_pixel = 1;
             if (bomb) color = target_diag > 29 ? 12'ha34 : 12'h323;
             else color = target_diag > 29 ? 12'hb41 : 12'hf83;
             if (target_dx <= 10 && target_dy <= 2 && bomb) color = 12'hfab;
             if (target_dx <= 2 && target_dy <= 10 && bomb) color = 12'hfab;
         end
-        if (playing && target_active && target_dx <= 3 && y < {1'b0,target_y} && target_dy >= 20 && target_dy <= 26)
+        if (playing && target_active && target_dx <= 3 && y < {1'b0,target_y} && target_dy >= 20 && target_dy <= 26) begin
+            overlay_pixel = 1;
             color = bomb ? 12'hff3 : 12'h6e3;
+        end
 
         if (!playing && x >= 208 && x < 432 && y >= 160 && y < 254) begin
+            overlay_pixel = 1;
             color = 12'h257;
             if (text_pixel(panel_ch,panel_x[3:1],y[3:1] - 3'd4))
                 color = y < 200 && game_over ? 12'hf88 : 12'hfff;
         end
         if (y < 30) begin
+            overlay_pixel = 1;
             color = 12'h012;
             if (y >= 8 && y < 22 && text_pixel(hud_ch,x[3:1],y[3:1] - 3'd4)) color = 12'hdef;
         end
-        if (cursor) color = 12'hff0;
+        if (cursor_border) begin
+            overlay_pixel = 1;
+            color = cursor ? 12'hff0 : 12'h000;
+        end
     end
 endmodule

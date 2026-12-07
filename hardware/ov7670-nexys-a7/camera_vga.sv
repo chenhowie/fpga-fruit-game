@@ -5,7 +5,7 @@ module camera_vga (
     input wire [9:0] pixel_x,
     input wire [8:0] pixel_y,
     input wire [11:0] pixel_rgb,
-    input wire vga_clk, preview_mode, inset_pixel,
+    input wire vga_clk, preview_mode, overlay_pixel,
     input wire [11:0] game_rgb,
     output wire [9:0] scan_x, scan_y,
     output wire frame_tick,
@@ -51,19 +51,17 @@ module camera_vga (
     reg delayed_active = 0;
     reg [11:0] test_color = 0;
     reg [11:0] delayed_game_rgb = 0;
-    reg delayed_camera_pixel = 0;
+    reg delayed_overlay = 0;
     assign scan_x = x;
     assign scan_y = y;
     assign frame_tick = x == 0 && y == 480;
     wire active = x < 640 && y < 480;
-    wire [9:0] inset_x = x - 10'd464;
-    wire [9:0] inset_y = y - 10'd344;
-    wire [8:0] view_x = preview_mode ? x[9:1] : {inset_x[7:0],1'b0};
-    wire [7:0] view_y = preview_mode ? y[8:1] : {inset_y[6:0],1'b0};
-    wire [16:0] display_row = {9'b0, view_y};
+    // Reverse the downsampled camera columns and expand each pixel to 2x2.
+    wire [8:0] view_x = 9'd319 - x[9:1];
+    wire [16:0] display_row = {9'b0, y[8:1]};
     wire [16:0] read_address = (display_row << 8) + (display_row << 6) + {8'b0, view_x};
-    wire camera_pixel = preview_mode || inset_pixel;
-    wire read_enable = active && showing_camera && camera_pixel;
+    wire draw_overlay = !preview_mode && overlay_pixel;
+    wire read_enable = active && showing_camera && !draw_overlay;
     wire [11:0] rgb_a, rgb_b;
 
     camera_frame_ram buffer_a (
@@ -83,7 +81,7 @@ module camera_vga (
         published_sync <= {published_sync[0], published_bank};
         delayed_active <= active;
         delayed_game_rgb <= game_rgb;
-        delayed_camera_pixel <= camera_pixel;
+        delayed_overlay <= draw_overlay;
         vga_hsync <= !(x >= 656 && x < 752);
         vga_vsync <= !(y >= 490 && y < 492);
         if (x < 160) test_color <= 12'hF00;
@@ -103,7 +101,7 @@ module camera_vga (
     end
 
     assign vga_rgb = !delayed_active ? 12'b0 :
-                     !delayed_camera_pixel ? delayed_game_rgb :
+                     delayed_overlay ? delayed_game_rgb :
                      !showing_camera ? test_color :
                      display_bank ? rgb_b : rgb_a;
 endmodule

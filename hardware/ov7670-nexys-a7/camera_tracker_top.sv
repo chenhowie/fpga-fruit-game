@@ -56,6 +56,8 @@ module camera_tracker_top (
         .hand_x(hand_x), .hand_y(hand_y)
     );
 
+    // Use the same mirrored coordinate space for the cursor, hit tests and LEDs.
+    wire [9:0] screen_hand_x = 10'd639 - hand_x;
     reg valid_frame = 0;
     reg frame_toggle = 0;
     reg [3:0] result_lights = 0;
@@ -72,9 +74,9 @@ module camera_tracker_top (
             end
             if (result_valid && valid_frame) begin
                 result_lights[0] <= hand_present;
-                result_lights[1] <= hand_present && hand_x < 10'd213;
-                result_lights[2] <= hand_present && hand_x >= 10'd213 && hand_x < 10'd427;
-                result_lights[3] <= hand_present && hand_x >= 10'd427;
+                result_lights[1] <= hand_present && screen_hand_x < 10'd213;
+                result_lights[2] <= hand_present && screen_hand_x >= 10'd213 && screen_hand_x < 10'd427;
+                result_lights[3] <= hand_present && screen_hand_x >= 10'd427;
             end
         end
     end
@@ -98,7 +100,7 @@ module camera_tracker_top (
         end
     end
 
-    wire pixel_clk, frame_tick, inset_pixel;
+    wire pixel_clk, frame_tick, overlay_pixel;
     wire [9:0] scan_x, scan_y;
     wire [11:0] game_rgb;
     vga_pixel_clock display_clock (.clk100mhz(clk100mhz), .pixel_clk(pixel_clk));
@@ -120,7 +122,7 @@ module camera_tracker_top (
     wire [8:0] sample_y, target_y, cursor_y;
     tracking_mailbox tracking (
         .src_clk(cam_pclk), .src_valid(result_valid), .src_present(hand_present && valid_frame),
-        .src_x(hand_x), .src_y(hand_y), .dst_clk(pixel_clk),
+        .src_x(screen_hand_x), .src_y(hand_y), .dst_clk(pixel_clk),
         .dst_valid(sample_valid), .dst_present(sample_present), .dst_x(sample_x), .dst_y(sample_y)
     );
 
@@ -142,13 +144,13 @@ module camera_tracker_top (
         .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible),
         .target_x(target_x), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
         .lives(lives), .combo(combo), .difficulty(difficulty), .score(score),
-        .best(best), .color(game_rgb), .camera_pixel(inset_pixel)
+        .best(best), .color(game_rgb), .overlay_pixel(overlay_pixel)
     );
     camera_vga display (
         .cam_clk(cam_pclk), .cam_reset(reset_capture), .pixel_valid(pixel_valid),
         .frame_end(frame_end), .frame_ok(frame_ok), .pixel_x(pixel_x), .pixel_y(pixel_y),
         .pixel_rgb(pixel_rgb), .vga_clk(pixel_clk), .preview_mode(preview),
-        .inset_pixel(inset_pixel), .game_rgb(game_rgb),
+        .overlay_pixel(overlay_pixel), .game_rgb(game_rgb),
         .scan_x(scan_x), .scan_y(scan_y), .frame_tick(frame_tick),
         .vga_rgb({vga_r, vga_g, vga_b}), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync)
     );

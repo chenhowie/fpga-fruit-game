@@ -6,20 +6,35 @@ module tb_camera_vga_latency;
 
     reg reset = 1, valid = 0, frame_end = 0;
     reg [11:0] pixel = 0;
+    reg [9:0] camera_x = 0;
+    reg [8:0] camera_y = 0;
+    reg preview = 1;
+    wire overlay;
+    wire [11:0] game_rgb;
     wire [9:0] x, y;
     wire [11:0] rgb;
 
     camera_vga dut (
         .cam_clk(cam_clk), .cam_reset(reset), .pixel_valid(valid),
-        .frame_end(frame_end), .frame_ok(1'b1), .pixel_x(10'd0), .pixel_y(9'd0),
-        .pixel_rgb(pixel), .vga_clk(vga_clk), .preview_mode(1'b1), .inset_pixel(1'b0),
-        .game_rgb(12'b0), .scan_x(x), .scan_y(y), .frame_tick(),
+        .frame_end(frame_end), .frame_ok(1'b1), .pixel_x(camera_x), .pixel_y(camera_y),
+        .pixel_rgb(pixel), .vga_clk(vga_clk), .preview_mode(preview), .overlay_pixel(overlay),
+        .game_rgb(game_rgb), .scan_x(x), .scan_y(y), .frame_tick(),
         .vga_rgb(rgb), .vga_hsync(), .vga_vsync()
     );
 
-    task automatic first_pixel(input [11:0] color);
+    game_display graphics (
+        .x(x), .y(y), .playing(1'b1), .game_over(1'b0),
+        .target_active(1'b1), .bomb(1'b0), .cursor_visible(1'b1),
+        .target_x(10'd320), .target_y(9'd200), .cursor_x(10'd100), .cursor_y(9'd100),
+        .lives(2'd3), .combo(2'd0), .difficulty(2'd0), .score(12'd0), .best(12'd0),
+        .color(game_rgb), .overlay_pixel(overlay)
+    );
+
+    task automatic send_pixel(input [9:0] column, input [8:0] row, input [11:0] color);
         @(negedge cam_clk);
         valid = 1;
+        camera_x = column;
+        camera_y = row;
         pixel = color;
         @(negedge cam_clk);
         valid = 0;
@@ -37,16 +52,17 @@ module tb_camera_vga_latency;
         while (x != scan_x || y != scan_y) @(negedge vga_clk);
     endtask
 
-    task automatic check_first_pixel(input [11:0] expected);
-        at_position(0,0);
+    task automatic check_pixel(input [9:0] column, input [9:0] row, input [11:0] expected);
+        at_position(column,row);
         @(posedge vga_clk); #1;
-        if (rgb !== expected) $fatal(1,"VGA pixel (0,0) expected %h got %h",expected,rgb);
+        if (rgb !== expected) $fatal(1,"VGA pixel (%0d,%0d) expected %h got %h",column,row,expected,rgb);
     endtask
 
     initial begin
         repeat (4) @(negedge cam_clk);
         reset = 0;
-        first_pixel(12'h123);
+        send_pixel(0, 0, 12'h123);
+        send_pixel(638, 0, 12'habc);
         finish_frame();
 
         // The first frame completes well before VGA blanking. Acknowledgement
@@ -54,28 +70,36 @@ module tb_camera_vga_latency;
         at_position(12,480);
         if (dut.display_bank !== 1)
             $fatal(1,"VGA did not release the old buffer early in blanking");
-        first_pixel(12'h345);
-        check_first_pixel(12'h123);
+        send_pixel(0, 0, 12'h345);
+        send_pixel(0, 300, 12'habc);
+        check_pixel(0, 0, 12'habc);
+        check_pixel(1, 0, 12'habc);
+        check_pixel(639, 0, 12'h123);
         finish_frame();
         if (dut.published_bank !== 0)
             $fatal(1,"The camera skipped a frame despite the bank being free before its first pixel");
 
         // If release comes after a frame has begun, skip the entire frame.
-        first_pixel(12'hbad);
+        send_pixel(0, 0, 12'hbad);
         at_position(12,480);
         if (dut.display_bank !== 0)
             $fatal(1,"VGA did not accept the second camera frame");
-        first_pixel(12'hdef);
+        send_pixel(0, 0, 12'hdef);
         finish_frame();
         if (dut.published_bank !== 0)
             $fatal(1,"An incomplete camera frame was published");
-        check_first_pixel(12'h345);
-        $display("PASS VGA releases in blanking, retains first pixel and rejects partial frames");
+        check_pixel(639, 0, 12'h345);
+        preview = 0;
+        check_pixel(100, 100, 12'hff0);
+        check_pixel(320, 200, 12'hf83);
+        check_pixel(639, 300, 12'habc);
+        check_pixel(639, 0, 12'h012);
+        $display("PASS VGA mirror, game overlay, blanking handoff and partial-frame rejection");
         $finish;
     end
 
     initial begin
-        #40_000_000;
+        #60_000_000;
         $fatal(1,"VGA latency test timed out");
     end
 endmodule

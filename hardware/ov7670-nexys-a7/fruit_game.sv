@@ -101,7 +101,7 @@ module fruit_game (
                     if (delay_frames != 0) delay_frames <= delay_frames - 1'b1;
                     else begin
                         target_active <= 1;
-                        target_x <= 10'd96 + {2'b0,random_bits[2:0],5'b0} + {3'b0,random_bits[2:0],4'b0};
+                        target_x <= 10'd96 + {1'b0,random_bits[2:0],6'b0};
                         height <= GROUND;
                         velocity <= difficulty == 0 ? -9'sd46 : difficulty == 1 ? -9'sd64 : -9'sd72;
                         bomb <= launches == (difficulty == 0 ? 3'd4 : difficulty == 1 ? 3'd3 : 3'd2);
