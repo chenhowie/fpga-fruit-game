@@ -5,7 +5,7 @@ module camera_tracker_top (
     input wire [7:0] cam_data,
     output wire cam_xclk, cam_reset_n, cam_pwdn,
     inout wire cam_sioc, cam_siod,
-    output wire [6:0] led,
+    output wire [7:0] led,
     output wire [3:0] vga_r, vga_g, vga_b,
     output wire vga_hsync, vga_vsync,
     input wire start_button,
@@ -85,6 +85,10 @@ module camera_tracker_top (
     (* ASYNC_REG = "TRUE" *) reg [3:0] result_meta = 0, result_sync = 0;
     reg last_heartbeat = 0;
     reg live = 0;
+    reg near_30_fps = 0;
+    // Valid frame intervals for 29–31 fps, in 100 MHz clock cycles.
+    localparam [26:0] MIN_FRAME_INTERVAL = 27'd3_225_806;
+    localparam [26:0] MAX_FRAME_INTERVAL = 27'd3_448_275;
     reg [26:0] idle_cycles = 0;
     always @(posedge clk100mhz) begin
         result_meta <= result_lights;
@@ -92,6 +96,8 @@ module camera_tracker_top (
         heartbeat_sync <= {heartbeat_sync[0], frame_toggle};
         last_heartbeat <= heartbeat_sync[1];
         if (last_heartbeat != heartbeat_sync[1]) begin
+            near_30_fps <= live && idle_cycles >= MIN_FRAME_INTERVAL - 1'b1 &&
+                           idle_cycles <= MAX_FRAME_INTERVAL - 1'b1;
             idle_cycles <= 0;
             live <= 1;
         end else if (live) begin
@@ -162,4 +168,5 @@ module camera_tracker_top (
     assign led[1] = live;
     assign led[5:2] = live ? result_sync : 4'b0;
     assign led[6] = no_ack;
+    assign led[7] = live && near_30_fps && idle_cycles < MAX_FRAME_INTERVAL;
 endmodule

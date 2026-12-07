@@ -11,11 +11,14 @@ module ov7670_init #(
     output reg done = 0,
     output reg no_ack = 0
 );
+    localparam [7:0] CLKRC_DIRECT = 8'h40;
+    localparam integer LAST_SETTING = 33;
+
     // 100 MHz input: approximately 67 kHz bus and 20 ms power-up/reset waits.
     function automatic [15:0] setting(input integer index);
         case (index)
              0: setting = 16'h1280; // Software reset
-             1: setting = 16'h1101; // Divide internal clock
+             1: setting = {8'h11, CLKRC_DIRECT}; // Use the 24 MHz XCLK directly
              2: setting = 16'h6B0A; // PLL bypass
              3: setting = 16'h1204; // VGA, RGB
              4: setting = 16'h8C00; // Disable RGB444
@@ -46,6 +49,8 @@ module ov7670_init #(
             29: setting = 16'h54E4;
             30: setting = 16'h3DC0;
             31: setting = 16'hB084;
+            32: setting = 16'h3B12; // Disable night-mode frame stretching
+            33: setting = {8'h11, CLKRC_DIRECT}; // Reapply CLKRC after RGB565 setup
             default: setting = 0;
         endcase
     endfunction
@@ -112,7 +117,7 @@ module ov7670_init #(
                         state <= STOP_RELEASE;
                     end
                     STOP_RELEASE: begin
-                        if (index == 31) begin
+                        if (index == LAST_SETTING) begin
                             done <= 1;
                             no_ack <= !address_ack;
                             state <= FINISHED;
