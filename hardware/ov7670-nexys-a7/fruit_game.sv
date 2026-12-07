@@ -40,6 +40,8 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
 );
     import fruit_rules::*;
     localparam [4:0] CUT_DURATION = 24;
+    localparam [4:0] STROKE_MAX_FRAMES = 18; // 300 ms at 60 Hz
+    localparam [3:0] STROKE_IDLE_FRAMES = 12; // 200 ms at 60 Hz
     reg [1:0] round_mode = CLASSIC, misses_left = 3;
     wire [1:0] selected_mode = mode_switch[1] ? ZEN : mode_switch;
     assign mode = (playing || game_over) ? round_mode : selected_mode;
@@ -51,7 +53,8 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     reg [5:0] second_frames = 0;
     assign combo_bonus = bonus_frames != 0;
     reg stroke_active = 0;
-    reg [3:0] stroke_age = 0, stroke_idle = 0, stroke_fruit = 0;
+    reg [4:0] stroke_age = 0;
+    reg [3:0] stroke_idle = 0, stroke_fruit = 0;
     reg [2:0] stroke_bombs = 0;
     reg signed [11:0] stroke_dx = 0, stroke_dy = 0;
 
@@ -179,7 +182,8 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     wire signed [23:0] direction_y = dy * stroke_dy;
     wire signed [24:0] direction_dot = {direction_x[23],direction_x} + {direction_y[23],direction_y};
     wire close_previous = stroke_active &&
-                          (pause_round || pending_loss || stroke_age == 9 || stroke_idle == 5 ||
+                          (pause_round || pending_loss || stroke_age == STROKE_MAX_FRAMES ||
+                           stroke_idle == STROKE_IDLE_FRAMES - 1'b1 ||
                            (swipe && direction_dot < 0));
     wire [3:0] current_fruit = (close_previous ? 4'd0 : stroke_fruit) + {1'b0,fruit_count};
     wire [2:0] current_bombs = (close_previous ? 3'd0 : stroke_bombs) + bomb_count;

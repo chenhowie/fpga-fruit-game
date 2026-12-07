@@ -155,8 +155,8 @@ module tb_fruit_game;
         sample(1,50); sample(1,140); sample(1,240); sample(1,340);
         if (target_active != 0 || score != 0 || cut_frames == 0)
             $fatal(1,"Cuts should render immediately and score at the end of the stroke.");
-        repeat (5) step_frame();
-        if (score != 0) $fatal(1,"Stroke settled before the inactivity limit.");
+        repeat (11) step_frame();
+        if (score != 0) $fatal(1,"Stroke settled before the 200 ms inactivity limit.");
         step_frame();
         if (score != 12'h005 || !combo_bonus || combo_count != 3 || bonus_frames != 39 || score_flash != 10) $fatal(1,"Three successive samples in one swipe should score five.");
 
@@ -201,10 +201,10 @@ module tb_fruit_game;
         if (mode != 2 || remaining_time != 90 || best != 0) $fatal(1,"Mode 11 must alias Zen.");
         set_targets(3'b001, 0);
         sample(0,0); sample(1,50); sample(1,140);
-        for (integer move = 1; move <= 8; move++) sample(1,10'(140 + 10*move));
-        if (score != 0) $fatal(1,"The 150 ms stroke limit fired early.");
-        sample(1,230);
-        if (score != 12'h001) $fatal(1,"Continuous movement must settle after 150 ms.");
+        for (integer move = 1; move <= 17; move++) sample(1,10'(140 + 10*move));
+        if (score != 0) $fatal(1,"The 300 ms stroke limit fired early.");
+        sample(1,320);
+        if (score != 12'h001) $fatal(1,"Continuous movement must settle after 300 ms.");
         while (playing) step_frame();
         if (remaining_time != 0 || !game_over || best != 12'h001) $fatal(1,"Zen timer or best failed.");
         start_round(2);
@@ -278,7 +278,26 @@ module tb_fruit_game;
         check_swipe_angle(76,124,152,248,7'd72);
         check_swipe_angle(124,76,152,248,7'd104);
         check_swipe_angle(52,148,184,216,7'd5);
-        $display("PASS modes, score, cherry edges, cut-before-miss and measured swipe angles");
+        begin : extended_combo
+            reg [9:0] before_combo;
+            sample(0,0);
+            before_combo = game.score_value;
+            set_targets(4'b0111,0);
+            sample(1,50);
+            step_frame(); sample(1,140);
+            repeat (4) begin
+                step_frame();
+                sample(1,140); // The camera still sees a hand during the pause.
+            end
+            step_frame(); sample(1,240);
+            step_frame(); sample(1,340);
+            if (target_active != 0 || game.score_value != before_combo)
+                $fatal(1,"The extended window must keep all three hits in one stroke.");
+            sample(0,0);
+            if (game.score_value != before_combo + 10'd5 || !combo_bonus || combo_count != 3)
+                $fatal(1,"Three hits separated by a short pause must earn a combo.");
+        end
+        $display("PASS modes, scoring, swipe angles and doubled combo windows");
         $finish;
     end
 
