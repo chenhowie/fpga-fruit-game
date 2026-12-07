@@ -126,15 +126,18 @@ module camera_tracker_top (
     end
 
     wire sample_valid, sample_present;
-    wire [9:0] sample_x, target_x, cursor_x;
-    wire [8:0] sample_y, target_y, cursor_y;
+    wire [9:0] sample_x, cursor_x;
+    wire [29:0] target_x;
+    wire [8:0] sample_y, cursor_y;
+    wire [26:0] target_y;
     tracking_mailbox tracking (
         .src_clk(cam_pclk), .src_valid(result_valid), .src_present(hand_present && valid_frame),
         .src_x(screen_hand_x), .src_y(hand_y), .dst_clk(pixel_clk),
         .dst_valid(sample_valid), .dst_present(sample_present), .dst_x(sample_x), .dst_y(sample_y)
     );
 
-    wire playing, game_over, target_active, bomb, cursor_visible;
+    wire playing, game_over, cursor_visible;
+    wire [2:0] target_active, bomb;
     wire [1:0] lives, combo, difficulty, sound;
     wire [11:0] score, best;
     fruit_game game (

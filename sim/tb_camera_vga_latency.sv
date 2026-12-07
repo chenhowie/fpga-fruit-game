@@ -24,8 +24,8 @@ module tb_camera_vga_latency;
 
     game_display graphics (
         .x(x), .y(y), .playing(1'b1), .game_over(1'b0),
-        .target_active(1'b1), .bomb(1'b0), .cursor_visible(1'b1),
-        .target_x(10'd320), .target_y(9'd200), .cursor_x(10'd100), .cursor_y(9'd100),
+        .target_active(3'b111), .bomb(3'b100), .cursor_visible(1'b1),
+        .target_x({10'd520,10'd420,10'd320}), .target_y({9'd200,9'd200,9'd200}), .cursor_x(10'd100), .cursor_y(9'd100),
         .lives(2'd3), .combo(2'd0), .difficulty(2'd0), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
     );
@@ -92,6 +92,8 @@ module tb_camera_vga_latency;
         preview = 0;
         check_pixel(100, 100, 12'hff0);
         check_pixel(320, 200, 12'hf83);
+        check_pixel(420, 200, 12'h8d2);
+        check_pixel(520, 200, 12'hfab);
         check_pixel(639, 300, 12'habc);
         check_pixel(639, 0, 12'h012);
         $display("PASS VGA mirror, game overlay, blanking handoff and partial-frame rejection");

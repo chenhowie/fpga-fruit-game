@@ -1,9 +1,12 @@
 `timescale 1ns/1ps
 module game_display (
     input wire [9:0] x, y,
-    input wire playing, game_over, target_active, bomb, cursor_visible,
-    input wire [9:0] target_x, cursor_x,
-    input wire [8:0] target_y, cursor_y,
+    input wire playing, game_over, cursor_visible,
+    input wire [2:0] target_active, bomb,
+    input wire [29:0] target_x,
+    input wire [26:0] target_y,
+    input wire [9:0] cursor_x,
+    input wire [8:0] cursor_y,
     input wire [1:0] lives, combo, difficulty,
     input wire [11:0] score, best,
     output reg [11:0] color,
@@ -67,9 +70,24 @@ module game_display (
         digit = 8'h30 + {4'b0,number};
     endfunction
 
-    wire [9:0] target_dx = x >= target_x ? x - target_x : target_x - x;
-    wire [9:0] target_dy = y >= {1'b0,target_y} ? y - {1'b0,target_y} : {1'b0,target_y} - y;
-    wire [10:0] target_diag = {1'b0,target_dx} + {1'b0,target_dy};
+    wire [2:0] target_visible;
+    wire [35:0] target_color;
+    for (genvar slot = 0; slot < 3; slot++) begin : sprite
+        wire [9:0] center_x = target_x[10*slot +: 10];
+        wire [9:0] center_y = {1'b0,target_y[9*slot +: 9]};
+        wire [9:0] dx = x >= center_x ? x - center_x : center_x - x;
+        wire [9:0] dy = y >= center_y ? y - center_y : center_y - y;
+        wire [10:0] diagonal = {1'b0,dx} + {1'b0,dy};
+        wire body = dx <= 22 && dy <= 22 && diagonal <= 34;
+        wire stem = dx <= 3 && y < center_y && dy >= 20 && dy <= 26;
+        wire bomb_mark = (dx <= 10 && dy <= 2) || (dx <= 2 && dy <= 10);
+        wire [11:0] fruit_fill = slot == 0 ? 12'hf83 : slot == 1 ? 12'h8d2 : 12'hf4b;
+        wire [11:0] fruit_edge = slot == 0 ? 12'hb41 : slot == 1 ? 12'h481 : 12'ha25;
+        assign target_visible[slot] = target_active[slot] && (body || stem);
+        assign target_color[12*slot +: 12] = stem ? (bomb[slot] ? 12'hff3 : 12'h6e3) :
+            bomb[slot] ? (bomb_mark ? 12'hfab : diagonal > 29 ? 12'ha34 : 12'h323) :
+            diagonal > 29 ? fruit_edge : fruit_fill;
+    end
     wire [9:0] cursor_dx = x >= cursor_x ? x - cursor_x : cursor_x - x;
     wire [9:0] cursor_dy = y >= {1'b0,cursor_y} ? y - {1'b0,cursor_y} : {1'b0,cursor_y} - y;
     wire cursor = cursor_visible &&
@@ -114,16 +132,11 @@ module game_display (
         overlay_pixel = 0;
         color = 12'h000;
 
-        if (playing && target_active && target_dx <= 22 && target_dy <= 22 && target_diag <= 34) begin
-            overlay_pixel = 1;
-            if (bomb) color = target_diag > 29 ? 12'ha34 : 12'h323;
-            else color = target_diag > 29 ? 12'hb41 : 12'hf83;
-            if (target_dx <= 10 && target_dy <= 2 && bomb) color = 12'hfab;
-            if (target_dx <= 2 && target_dy <= 10 && bomb) color = 12'hfab;
-        end
-        if (playing && target_active && target_dx <= 3 && y < {1'b0,target_y} && target_dy >= 20 && target_dy <= 26) begin
-            overlay_pixel = 1;
-            color = bomb ? 12'hff3 : 12'h6e3;
+        for (integer slot = 0; slot < 3; slot = slot + 1) begin
+            if (playing && target_visible[slot]) begin
+                overlay_pixel = 1;
+                color = target_color[12*slot +: 12];
+            end
         end
 
         if (!playing && x >= 208 && x < 432 && y >= 160 && y < 254) begin
