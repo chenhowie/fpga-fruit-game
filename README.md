@@ -38,6 +38,8 @@ vvp glove_tracker.vvp
 
 ## 接到板子上
 
+用 OV7670 攝影機和 Nexys A7-100T 實測紅色手套追蹤時，可使用 [OV7670 上板測試](hardware/ov7670-nexys-a7/README.md)。該目錄有接線表、Vivado 建置腳本與 LED 驗收步驟。
+
 1. **先確認攝影機畫面。** 用組裡的攝影機模組把畫面顯示在 VGA。將解碼後、寬高正確的像素接進追蹤器。預設是 320×240、`pixel_rgb={R[3:0], G[3:0], B[3:0]}`。若原本輸出 RGB565，分別取 R、G、B 各通道的高四位。若用其他解析度，調整 `FRAME_WIDTH` 和 `FRAME_HEIGHT`。
 2. **先看遮罩，再看座標。** 每個像素完整組好時送一次 `pixel_valid`，同步提供從零開始的 `pixel_x/y`。RGB444 可從 `red_min=8`、`red_delta=3` 開始。把手套放在左、中、右測試，並移開手套確認 `hand_present` 清除。背景若出現大片白色遮罩，先檢查 byte/channel 順序，再調門檻。
 3. **用 ILA 核對每幀結果。** 在像素時脈域抓 `frame_end`、`frame_ready`、`result_valid`、`hand_present` 和座標。每幀送一次 `frame_end`，可和最後一個像素同拍，或在最後一個像素之後且下一幀第一個像素之前送出。若 `frame_ready` 為低時送了 `frame_end`，該幀會清除累加且不產生結果。以 320×240 的預設設定，有手套時的 `result_valid` 會在幀結束後第 27 個時脈拉高一拍，像素太少時則在接受 `frame_end` 的同一個上升緣更新結果。
