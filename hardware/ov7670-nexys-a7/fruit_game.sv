@@ -5,6 +5,8 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     input wire sample_valid, sample_present,
     input wire [9:0] sample_x,
     input wire [8:0] sample_y,
+    input wire saved_best_valid,
+    input wire [35:0] saved_best,
     output reg playing = 0, game_over = 0,
     output reg [3:0] target_active = 0, bomb = 0,
     output wire [39:0] target_x,
@@ -32,7 +34,19 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     output reg [79:0] cut_x = 0,
     output reg [71:0] cut_y = 0,
     output reg [39:0] cut_frames = 0,
-    output reg [15:0] cut_award = 0, cut_style = 0,
+    output reg [39:0] cut_award = 0,
+    output reg [15:0] cut_style = 0,
+    output reg [11:0] target_power = 0,
+    output reg [7:0] freeze_frames = 0,
+    output reg [8:0] double_frames = 0,
+    output reg [3:0] rain_left = 0,
+    output reg shield = 0,
+    output wire rush,
+    output reg rush_tick = 0,
+    output wire [35:0] best_table,
+    output reg [35:0] result_counts = 0,
+    output reg [3:0] result_combo = 0,
+    output reg [37:0] combo_path = 0,
     output reg [55:0] cut_direction = 0,
     output reg [11:0] score = 0,
     output wire [11:0] best,
@@ -80,6 +94,16 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     wire swipe = !pause_round && pending_sample && pending_present && !pending_loss &&
                  cursor_visible && idle_frames < 6 && speed >= 13'd8;
     wire [3:0] sliced, expired;
+    wire frozen = freeze_frames != 0;
+    reg [3:0] special_gap = 0, rain_delay = 0;
+    reg [1:0] arcade_power = 0;
+    reg finale_started = 0;
+    reg [18:0] stroke_origin = 0, stroke_tip = 0;
+    reg [9:0] total_hits = 0, total_misses = 0, total_bombs = 0;
+    assign rush = playing && round_mode == ARCADE && remaining_time <= 10;
+    wire finale_due = rush && remaining_time <= 4 && !finale_started;
+    wire rain_active = rain_left != 0 && !finale_due && !finale_started;
+    assign best_table = {best_zen,best_arcade,best_classic};
 
     // Store the slope of the hit segment, rounded to sixteenths of its major axis.
     function automatic [4:0] slope_q4(input [11:0] minor, input [11:0] major);
@@ -165,18 +189,31 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     wire [2:0] fruit_count = count_targets(fruit_hits);
     wire [2:0] bomb_count = count_targets(sliced & bomb);
     wire bomb_hit = bomb_count != 0;
-    wire [2:0] missed = count_targets(expired & ~bomb & ~sliced);
-    wire [1:0] lives_after = missed >= {1'b0,misses_left} ? 2'd0 : misses_left - missed[1:0];
-    wire [3:0] cherries;
-    for (genvar slot = 0; slot < 4; slot++) begin : awards
-        assign cherries[slot] = fruit_hits[slot] && fruit_type[2*slot +: 2] == 0;
+    wire [2:0] missed = frozen ? 3'd0 : count_targets(expired & ~bomb & ~sliced);
+    wire [3:0] ice_hits, double_hits, rain_hits, shield_hits;
+    wire [19:0] awards;
+    for (genvar slot = 0; slot < 4; slot++) begin : fruit_awards
+        wire [2:0] power = target_power[3*slot +: 3];
+        wire [4:0] base_points = power == POWER_GOLD ? 5'd10 : fruit_type[2*slot +: 2] == 0 ? 5'd3 : 5'd1;
+        assign awards[5*slot +: 5] = fruit_hits[slot] ? (double_frames != 0 ? base_points << 1 : base_points) : 5'd0;
+        assign ice_hits[slot] = fruit_hits[slot] && power == POWER_ICE;
+        assign double_hits[slot] = fruit_hits[slot] && power == POWER_DOUBLE;
+        assign rain_hits[slot] = fruit_hits[slot] && power == POWER_RAIN;
+        assign shield_hits[slot] = fruit_hits[slot] && power == POWER_SHIELD;
     end
-    wire [4:0] frame_points = {2'b0,fruit_count} + ({2'b0,count_targets(cherries)} << 1);
-    reg [4:0] stroke_points = 0;
+    wire shield_ready = round_mode == CLASSIC && (shield || |shield_hits);
+    wire block_bomb = shield_ready && bomb_hit;
+    wire block_miss = shield_ready && !bomb_hit && missed != 0;
+    wire [2:0] missed_unblocked = missed - {2'b0,block_miss};
+    wire [1:0] lives_after = missed_unblocked >= {1'b0,misses_left} ? 2'd0 :
+                             misses_left - missed_unblocked[1:0];
+    wire [6:0] frame_points = {2'b0,awards[4:0]} + {2'b0,awards[9:5]} +
+                              {2'b0,awards[14:10]} + {2'b0,awards[19:15]};
+    reg [7:0] stroke_points = 0;
     wire second_tick = second_frames == 59;
     wire round_ends = !pause_round &&
-                      (round_mode == CLASSIC ? (bomb_hit || lives_after == 0) :
-                       (second_tick && remaining_time == 1));
+                      (round_mode == CLASSIC ? ((bomb_hit && !block_bomb) || lives_after == 0) :
+                       (!frozen && second_tick && remaining_time == 1));
 
     wire signed [23:0] direction_x = dx * stroke_dx;
     wire signed [23:0] direction_y = dy * stroke_dy;
@@ -187,7 +224,7 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                            (swipe && direction_dot < 0));
     wire [3:0] current_fruit = (close_previous ? 4'd0 : stroke_fruit) + {1'b0,fruit_count};
     wire [2:0] current_bombs = (close_previous ? 3'd0 : stroke_bombs) + bomb_count;
-    wire [4:0] current_points = (close_previous ? 5'd0 : stroke_points) + frame_points;
+    wire [7:0] current_points = (close_previous ? 8'd0 : stroke_points) + {1'b0,frame_points};
     wire previous_combo = close_previous && stroke_fruit >= 3 && stroke_bombs == 0;
     wire final_combo = round_ends && current_fruit >= 3 && current_bombs == 0;
     wire [3:0] settled_bombs = (close_previous ? {1'b0,stroke_bombs} : 4'd0) +
@@ -196,14 +233,14 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     function automatic [9:0] settle_stroke(
         input [9:0] current_score,
         input [3:0] fruits,
-        input [4:0] points,
+        input [7:0] points,
         input [2:0] bombs,
         input arcade
     );
         reg signed [11:0] total;
         begin
-            total = $signed({2'b0,current_score}) + $signed({7'b0,points}) +
-                    ((fruits >= 3 && bombs == 0) ? 12'sd2 : 12'sd0) -
+            total = $signed({2'b0,current_score}) + $signed({4'b0,points}) +
+                    (bombs != 0 ? 12'sd0 : fruits >= 4 ? 12'sd4 : fruits == 3 ? 12'sd2 : 12'sd0) -
                     (arcade ? $signed({6'b0,bombs,3'b0}) : 12'sd0);
             settle_stroke = total < 0 ? 10'd0 : total > 999 ? 10'd999 : total[9:0];
         end
@@ -223,6 +260,17 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
         end
     endfunction
 
+    function automatic [9:0] add_to_count(input [9:0] old_count, input [2:0] amount);
+        reg [10:0] total;
+        begin
+            total = {1'b0,old_count} + {8'b0,amount};
+            add_to_count = total > 999 ? 10'd999 : total[9:0];
+        end
+    endfunction
+
+    // Keep the decimal conversion off the VGA pixel path.
+    always @(posedge clk)
+        result_counts <= {encode_score(total_bombs),encode_score(total_misses),encode_score(total_hits)};
     wire [9:0] after_previous = close_previous ?
         settle_stroke(score_value,stroke_fruit,stroke_points,stroke_bombs,round_mode == ARCADE) : score_value;
     wire [9:0] score_after = round_ends ?
@@ -245,18 +293,32 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     wire start_round = !playing && start_button && !previous_button;
     wire [1:0] free_slot = !target_active[0] ? 2'd0 : !target_active[1] ? 2'd1 :
                            !target_active[2] ? 2'd2 : 2'd3;
-    wire launch_valid, launch_bomb;
+    wire launch_valid, launch_bomb, finale_launch;
     wire [9:0] launch_apex_x;
     wire [2:0] launch_profile;
     wire signed [4:0] launch_drift_q2;
     wire [1:0] launch_kind;
+    wire launch_rain = playing && !pause_round && !frozen && !round_ends && rain_active &&
+                       rain_delay == 0 && !(&target_active);
+    wire spawn_target = launch_valid || launch_rain;
+    wire [9:0] rain_offset = 10'd130 + {4'b0,rain_left[2:1],4'b0};
+    wire [9:0] spawn_apex_x = launch_rain ? (rain_left[0] ? rain_offset : 10'd639 - rain_offset) : launch_apex_x;
+    wire [2:0] spawn_profile = launch_rain ? FLIGHT_24 + {1'b0,rain_left[2:1]} : launch_profile;
+    wire signed [4:0] spawn_drift = launch_rain ? (rain_left[0] ? 5'sd15 : -5'sd15) : launch_drift_q2;
+    wire [1:0] spawn_kind = launch_rain ? (rain_left[1:0] == 3 ? 2'd1 : rain_left[1:0]) : launch_kind;
+    wire [2:0] selected_power = arcade_power == 0 ? POWER_ICE : arcade_power == 1 ? POWER_DOUBLE :
+                                arcade_power == 2 ? POWER_RAIN : POWER_GOLD;
+    wire [2:0] spawn_power = launch_rain || launch_bomb || special_gap != 0 || finale_due || finale_started ?
+                             POWER_NONE : round_mode == CLASSIC ? POWER_SHIELD :
+                             round_mode == ARCADE ? selected_power : POWER_NONE;
     wire signed [10:0] start_offset_q2 =
-        -$signed({1'b0,flight_steps(launch_profile)}) * launch_drift_q2;
-    wire [9:0] launch_x = launch_apex_x + 10'(start_offset_q2 >>> 2);
+        -$signed({1'b0,flight_steps(spawn_profile)}) * spawn_drift;
+    wire [9:0] launch_x = spawn_apex_x + 10'(start_offset_q2 >>> 2);
 
     fruit_spawner #(.SIM_SEED(SIM_SEED)) spawner (
         .clk(clk), .frame_tick(frame_tick), .start_round(start_round), .playing(playing),
-        .paused(pause_round), .end_round(playing && round_ends), .mode(round_mode),
+        .paused(pause_round || frozen || rain_active), .end_round(playing && round_ends), .mode(round_mode),
+        .rush(rush), .finale(finale_due), .finale_launch(finale_launch),
         .free_slots(3'd4 - count_targets(target_active)), .launch_valid(launch_valid),
         .launch_apex_x(launch_apex_x), .launch_profile(launch_profile),
         .launch_drift_q2(launch_drift_q2), .launch_kind(launch_kind), .launch_bomb(launch_bomb)
@@ -265,6 +327,12 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     always @(posedge clk) begin
         // Audio events are one clock wide, even on adjacent video frames.
         sound <= 0;
+        rush_tick <= 0;
+        if (saved_best_valid) begin
+            if (saved_best[11:0] > best_classic) best_classic <= saved_best[11:0];
+            if (saved_best[23:12] > best_arcade) best_arcade <= saved_best[23:12];
+            if (saved_best[35:24] > best_zen) best_zen <= saved_best[35:24];
+        end
         if (frame_tick) begin
             previous_button <= start_button;
             if (!pause_round) begin
@@ -289,7 +357,7 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                 trail_x <= {trail_x[29:0],cursor_x};
                 trail_y <= {trail_y[26:0],cursor_y};
                 trail_valid <= trail_energy == 0 ? 4'b0001 : {trail_valid[2:0],1'b1};
-                trail_energy <= 13;
+                trail_energy <= speed >= 45 ? 4'd15 : 4'd10;
             end
             if (pending_sample) begin
                 cursor_visible <= pending_present;
@@ -303,6 +371,19 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                 playing <= 1;
                 game_over <= 0;
                 target_active <= 0;
+                target_power <= 0;
+                freeze_frames <= 0;
+                double_frames <= 0;
+                rain_left <= 0;
+                rain_delay <= 0;
+                shield <= 0;
+                special_gap <= selected_mode == CLASSIC ? 4'd5 : 4'd6;
+                arcade_power <= 0;
+                finale_started <= 0;
+                total_hits <= 0;
+                total_misses <= 0;
+                total_bombs <= 0;
+                result_combo <= 0;
                 cursor_visible <= 0;
                 score <= 0;
                 score_value <= 0;
@@ -327,10 +408,27 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                 trail_energy <= 0;
             end else if (playing) begin
                 if (!pause_round) begin
+                    if (freeze_frames != 0) freeze_frames <= freeze_frames - 1'b1;
+                    if (double_frames != 0) double_frames <= double_frames - 1'b1;
+                    if (rain_delay != 0 && !frozen) rain_delay <= rain_delay - 1'b1;
+                    if (|ice_hits) freeze_frames <= 120;
+                    if (|double_hits) double_frames <= 300;
+                    if (|rain_hits && !finale_due && !finale_started) rain_left <= 10;
+                    if (rush && !frozen && (second_tick || (remaining_time <= 3 && second_frames == 29)))
+                        rush_tick <= 1;
+                    if (finale_launch) begin
+                        finale_started <= 1;
+                        rain_left <= 0;
+                    end
+                    if (block_bomb || block_miss) shield <= 0;
+                    else if (|shield_hits) shield <= 1;
+                    total_hits <= add_to_count(total_hits,fruit_count);
+                    total_misses <= add_to_count(total_misses,missed);
+                    total_bombs <= add_to_count(total_bombs,bomb_count);
                     for (integer slot = 0; slot < 4; slot = slot + 1) begin
                         if (target_active[slot]) begin
-                            if (sliced[slot] || expired[slot]) target_active[slot] <= 0;
-                            else begin
+                            if (sliced[slot] || (!frozen && expired[slot])) target_active[slot] <= 0;
+                            else if (!frozen) begin
                                 height[slot] <= next_height[slot];
                                 position_x[slot] <= next_x[slot][9:0];
                                 age[slot] <= age[slot] + 1'b1;
@@ -338,20 +436,31 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                         end
                     end
 
-                    if (launch_valid) begin
+                    if (spawn_target) begin
                         target_active[free_slot] <= 1;
                         position_x[free_slot] <= launch_x;
                         height[free_slot] <= LAUNCH_Y;
-                        apex_x[free_slot] <= launch_apex_x;
+                        apex_x[free_slot] <= spawn_apex_x;
                         age[free_slot] <= 0;
-                        profile[free_slot] <= launch_profile;
-                        drift_q2[free_slot] <= launch_drift_q2;
-                        fruit_type[2*free_slot +: 2] <= launch_kind;
-                        bomb[free_slot] <= launch_bomb;
+                        profile[free_slot] <= spawn_profile;
+                        drift_q2[free_slot] <= spawn_drift;
+                        fruit_type[2*free_slot +: 2] <= spawn_kind;
+                        bomb[free_slot] <= !launch_rain && launch_bomb;
+                        target_power[3*free_slot +: 3] <= spawn_power;
+                        if (launch_rain) begin
+                            rain_delay <= 5;
+                            if (!(|rain_hits)) rain_left <= rain_left - 1'b1;
+                        end else if (!launch_bomb && round_mode != ZEN) begin
+                            if (special_gap != 0) special_gap <= special_gap - 1'b1;
+                            else if (spawn_power != POWER_NONE) begin
+                                special_gap <= 9;
+                                if (round_mode == ARCADE) arcade_power <= arcade_power + 1'b1;
+                            end
+                        end
                     end
 
                     if (round_mode == CLASSIC) misses_left <= lives_after;
-                    else begin
+                    else if (!frozen) begin
                         second_frames <= second_tick ? 6'd0 : second_frames + 1'b1;
                         if (second_tick) remaining_time <= remaining_time - 1'b1;
                     end
@@ -363,6 +472,10 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                     if (previous_combo || final_combo) begin
                         bonus_frames <= 39;
                         combo_count <= final_combo ? current_fruit : stroke_fruit;
+                        combo_path <= {final_combo && close_previous ? {cursor_x,cursor_y} : stroke_origin,
+                                       final_combo && swipe ? {pending_x,pending_y} : stroke_tip};
+                        if ((final_combo ? current_fruit : stroke_fruit) > result_combo)
+                            result_combo <= final_combo ? current_fruit : stroke_fruit;
                     end
                     if (round_mode == ARCADE && settled_bombs != 0) begin
                         penalty_amount <= {settled_bombs,3'b0};
@@ -375,8 +488,11 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                     stroke_points <= 0;
                     stroke_bombs <= 0;
                 end else if (swipe) begin
-                    if (!stroke_active || close_previous) stroke_age <= 1;
-                    else stroke_age <= stroke_age + 1'b1;
+                    if (!stroke_active || close_previous) begin
+                        stroke_age <= 1;
+                        stroke_origin <= {cursor_x,cursor_y};
+                    end else stroke_age <= stroke_age + 1'b1;
+                    stroke_tip <= {pending_x,pending_y};
                     stroke_active <= 1;
                     stroke_idle <= 0;
                     stroke_fruit <= current_fruit;
@@ -399,7 +515,7 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                             cut_x[10*destination +: 10] <= target_x[10*slot +: 10];
                             cut_y[9*destination +: 9] <= target_y[9*slot +: 9];
                             cut_frames[5*destination +: 5] <= CUT_DURATION;
-                            cut_award[2*destination +: 2] <= cherries[slot] ? 2'd3 : 2'd1;
+                            cut_award[5*destination +: 5] <= awards[5*slot +: 5];
                             cut_style[2*destination +: 2] <= fruit_type[2*slot +: 2];
                             cut_direction[7*destination +: 7] <= swipe_direction;
                         end

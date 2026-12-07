@@ -2,6 +2,7 @@
 module game_audio (
     input wire clk,
     input wire [1:0] sound,
+    input wire rush_tick, final_seconds,
     output wire audio_pwm,
     output wire audio_enable
 );
@@ -16,6 +17,11 @@ module game_audio (
         if (sound != 0 && previous_sound == 0) begin
             duration <= sound == 3 ? 22'd4_000_000 : 22'd1_900_000;
             period <= sound == 1 ? 16'd12600 : sound == 2 ? 16'd26250 : 16'd42000;
+            timer <= 0;
+            wave <= 0;
+        end else if (rush_tick && duration == 0) begin
+            duration <= 22'd850_000;
+            period <= final_seconds ? 16'd8300 : 16'd10500;
             timer <= 0;
             wave <= 0;
         end else if (duration != 0) begin

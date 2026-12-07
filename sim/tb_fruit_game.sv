@@ -23,10 +23,12 @@ module tb_fruit_game;
     wire new_best;
 
     reg [3:0] fixture_expired = 0;
+    reg saved_valid = 0;
+    reg [35:0] saved_scores = 0;
 
     fruit_game #(.SIM_SEED(32'h489f0351)) game (
         .clk(clk), .frame_tick(tick), .start_button(start), .pause_round(1'b0), .mode_switch(mode_switch),
-        .sample_valid(sample_valid), .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
+        .saved_best_valid(saved_valid), .saved_best(saved_scores), .sample_valid(sample_valid), .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
         .playing(playing), .game_over(game_over), .target_active(target_active),
         .bomb(bomb), .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y), .cursor_visible(),
         .cursor_x(), .cursor_y(), .mode(mode), .next_mode(next_mode), .lives(lives),
@@ -66,6 +68,7 @@ module tb_fruit_game;
         game.target_active = mask;
         game.bomb = hazards;
         game.fruit_type = 8'h55;
+        game.target_power = 0;
         // Isolate scoring and collision from the independently verified spawner.
         fixture_expired = 0;
         force game.expired = fixture_expired;
@@ -236,7 +239,7 @@ module tb_fruit_game;
         if (game.cursor_x != 88 || target_active[0])
             $fatal(1,"The displayed swipe should reach and cut the cherry on the same tick.");
         sample(0,0);
-        if (score != 12'h003 || game.cut_award[1:0] != 3 || game.cut_style[1:0] != 0)
+        if (score != 12'h003 || game.cut_award[4:0] != 3 || game.cut_style[1:0] != 0)
             $fatal(1,"Cherry should score three points and retain its cut style.");
 
         set_targets(4'b0001, 0);

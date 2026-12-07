@@ -10,7 +10,9 @@ module camera_tracker_top (
     output wire vga_hsync, vga_vsync,
     output wire audio_pwm, audio_enable,
     input wire usb_uart_rx,
-    output wire usb_uart_tx
+    output wire usb_uart_tx,
+    output wire flash_cs_n, flash_mosi, flash_wp_n, flash_hold_n,
+    input wire flash_miso
 );
     ov7670_xclk camera_clock (.clk100mhz(clk100mhz), .xclk(cam_xclk));
     assign cam_pwdn = 1'b0;
@@ -131,7 +133,7 @@ module camera_tracker_top (
     wire [3:0] target_active, bomb;
     wire [1:0] mode, lives, sound;
     wire [1:0] selected_mode, hover_card, countdown;
-    wire [5:0] hover_frames;
+    wire [6:0] hover_frames;
     wire menu_visible, countdown_visible, start_round, hold_round, paused, hand_visible;
     wire [6:0] remaining_time;
     wire [3:0] combo_count;
@@ -146,7 +148,36 @@ module camera_tracker_top (
     wire [79:0] cut_x;
     wire [71:0] cut_y;
     wire [39:0] cut_frames;
-    wire [15:0] cut_award, cut_style;
+    wire [39:0] cut_award;
+    wire [15:0] cut_style;
+    wire [11:0] target_power;
+    wire [7:0] freeze_frames;
+    wire [8:0] double_frames;
+    wire [3:0] rain_left, result_combo;
+    wire rush, rush_tick, shield, best_loaded, flash_clock, configuration_done;
+    wire [35:0] best_table, saved_best, result_counts;
+    wire [37:0] combo_path;
+    (* ASYNC_REG = "TRUE" *) reg [1:0] config_eos = 0;
+    reg [5:0] flash_warmup = 0;
+    reg [5:0] rotation = 0;
+    always @(posedge pixel_clk) begin
+        config_eos <= {config_eos[0],configuration_done};
+        if (config_eos[1] && !(&flash_warmup)) flash_warmup <= flash_warmup + 1'b1;
+        if (frame_tick && playing && !hold_round && freeze_frames == 0) rotation <= rotation + 1'b1;
+    end
+    assign flash_wp_n = 1;
+    assign flash_hold_n = 1;
+    STARTUPE2 config_io (
+        .EOS(configuration_done), .CLK(1'b0), .GSR(1'b0), .GTS(1'b0),
+        .KEYCLEARB(1'b1), .PACK(1'b0),
+        .USRCCLKO((&flash_warmup) ? flash_clock : flash_warmup[2]), .USRCCLKTS(1'b0),
+        .USRDONEO(1'b1), .USRDONETS(1'b1)
+    );
+    fruit_best_flash storage (
+        .clk(pixel_clk), .enabled(&flash_warmup), .game_best(best_table), .loaded(best_loaded),
+        .saved_best(saved_best), .flash_cs_n(flash_cs_n), .flash_sck(flash_clock),
+        .flash_mosi(flash_mosi), .flash_miso(flash_miso)
+    );
     wire [11:0] score, best;
     hand_menu menu (
         .clk(pixel_clk), .frame_tick(frame_tick), .game_over(game_over),
@@ -160,6 +191,10 @@ module camera_tracker_top (
         .clk(pixel_clk), .frame_tick(frame_tick), .start_button(start_round), .pause_round(hold_round),
         .mode_switch(selected_mode), .sample_valid(sample_valid),
         .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
+        .saved_best_valid(best_loaded), .saved_best(saved_best), .best_table(best_table),
+        .target_power(target_power), .freeze_frames(freeze_frames), .double_frames(double_frames),
+        .rain_left(rain_left), .shield(shield), .rush(rush), .rush_tick(rush_tick),
+        .result_counts(result_counts), .result_combo(result_combo), .combo_path(combo_path),
         .playing(playing), .game_over(game_over), .target_active(target_active),
         .bomb(bomb), .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y),
         .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
@@ -171,7 +206,11 @@ module camera_tracker_top (
         .trail_x(trail_x), .trail_y(trail_y), .trail_valid(trail_valid), .trail_energy(trail_energy),
         .best(best), .sound(sound)
     );
-    game_display graphics (
+    game_display #(.TEXTURED_FRUIT(1)) graphics (
+        .pixel_clk(pixel_clk), .rotation_frame(rotation[5:3]),
+        .target_power(target_power), .freeze_frames(freeze_frames), .double_frames(double_frames),
+        .rain_left(rain_left), .shield(shield), .rush(rush),
+        .result_counts(result_counts), .result_combo(result_combo), .combo_path(combo_path),
         .x(scan_x), .y(scan_y), .playing(playing), .game_over(game_over),
         .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible && hand_visible),
         .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
@@ -194,7 +233,8 @@ module camera_tracker_top (
         .vga_rgb({vga_r, vga_g, vga_b}), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync)
     );
     game_audio audio (
-        .clk(pixel_clk), .sound(sound), .audio_pwm(audio_pwm), .audio_enable(audio_enable)
+        .clk(pixel_clk), .sound(sound), .rush_tick(rush_tick),
+        .final_seconds(remaining_time <= 3), .audio_pwm(audio_pwm), .audio_enable(audio_enable)
     );
 
     assign led[0] = configured;

@@ -7,7 +7,7 @@ module tb_hand_menu;
     reg [8:0] y = 250;
     wire menu, count, start_round, hold, paused, visible, playing, game_over;
     wire [1:0] mode, hover, number, active_mode;
-    wire [5:0] progress;
+    wire [6:0] progress;
     wire [6:0] remaining;
     wire [39:0] target_x;
     wire [35:0] target_y;
@@ -23,7 +23,7 @@ module tb_hand_menu;
     );
     fruit_game round (
         .clk(clk), .frame_tick(tick), .start_button(start_round), .pause_round(hold),
-        .mode_switch(mode), .sample_valid(valid), .sample_present(present),
+        .mode_switch(mode), .saved_best_valid(1'b0), .saved_best(36'd0), .sample_valid(valid), .sample_present(present),
         .sample_x(x), .sample_y(y), .playing(playing), .game_over(game_over),
         .mode(active_mode), .remaining_time(remaining), .target_x(target_x),
         .target_y(target_y), .target_active(targets), .score(score)
@@ -50,11 +50,11 @@ module tb_hand_menu;
         if (hover != 0 || progress != 15 || count) $fatal(1,"Classic did not begin hover.");
         keep_hand(10,220);
         if (hover != 3 || progress != 0) $fatal(1,"The gap must clear the previous dwell.");
-        keep_hand(47,320);
-        if (hover != 1 || progress != 47 || count) $fatal(1,"Arcade selected before the dwell limit.");
+        keep_hand(119,320);
+        if (hover != 1 || progress != 119 || count) $fatal(1,"Arcade selected before the dwell limit.");
         frame(1,0,320);
         if (count || progress != 0) $fatal(1,"Losing the hand must cancel an incomplete selection.");
-        keep_hand(48,320);
+        keep_hand(120,320);
         if (!count || number != 3 || mode != 1 || playing) $fatal(1,"Expected Arcade countdown.");
         keep_hand(59,520);
         if (number != 3 || mode != 1 || playing) $fatal(1,"Countdown advanced early or switched.");
@@ -95,8 +95,21 @@ module tb_hand_menu;
         keep_hand(1,520);
         if (!game_over) $fatal(1,"Expected normal round completion.");
         keep_hand(121,520);
-        if (!menu || count) $fatal(1,"Expected the result card to return to mode selection.");
-        keep_hand(48,520);
+        if (menu || count) $fatal(1,"Results should wait for input.");
+        y = 381;
+        keep_hand(119,220);
+        if (menu || count || progress != 119) $fatal(1,"Replay confirmed before two seconds.");
+        keep_hand(1,220);
+        if (!count || mode != 1 || number != 3) $fatal(1,"Replay must keep Arcade selected.");
+        keep_hand(181,220);
+        if (!playing || active_mode != 1) $fatal(1,"Replay did not start a new Arcade round.");
+        @(negedge clk); round.remaining_time = 1; round.second_frames = 59;
+        keep_hand(1,220);
+        keep_hand(1,320);
+        keep_hand(120,400);
+        if (!menu || count) $fatal(1,"Menu result button must return to mode selection.");
+        y = 250;
+        keep_hand(120,520);
         if (!count || mode != 2 || number != 3) $fatal(1,"Zen card cannot be selected.");
         $display("PASS hand hover, countdown, immediate pause, automatic resume and result flow");
         $finish;

@@ -60,3 +60,10 @@ set_false_path -to [get_ports {vga_r[*] vga_g[*] vga_b[*] vga_hsync vga_vsync}]
 set_false_path -to [get_ports {audio_pwm audio_enable}]
 set_false_path -from [get_ports usb_uart_rx]
 set_false_path -to [get_ports usb_uart_tx]
+
+# Digilent Nexys A7-100T configuration flash. CCLK uses STARTUPE2.
+set_property -dict {PACKAGE_PIN L13 IOSTANDARD LVCMOS33} [get_ports flash_cs_n]
+set_property -dict {PACKAGE_PIN K17 IOSTANDARD LVCMOS33} [get_ports flash_mosi]
+set_property -dict {PACKAGE_PIN K18 IOSTANDARD LVCMOS33} [get_ports flash_miso]
+set_property -dict {PACKAGE_PIN L14 IOSTANDARD LVCMOS33} [get_ports flash_wp_n]
+set_property -dict {PACKAGE_PIN M14 IOSTANDARD LVCMOS33} [get_ports flash_hold_n]

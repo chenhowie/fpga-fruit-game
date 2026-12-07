@@ -5,10 +5,19 @@ module hand_menu_region (
     output wire [1:0] card
 );
     // Code 3 represents the space outside the three cards.
-    assign card = y < 190 || y >= 306 ? 2'd3 :
-                  x >= 24 && x < 216 ? 2'd0 :
-                  x >= 224 && x < 416 ? 2'd1 :
-                  x >= 424 && x < 616 ? 2'd2 : 2'd3;
+    assign card = y < 198 || y >= 298 ? 2'd3 :
+                  x >= 32 && x < 208 ? 2'd0 :
+                  x >= 232 && x < 408 ? 2'd1 :
+                  x >= 432 && x < 608 ? 2'd2 : 2'd3;
+endmodule
+
+module hand_result_region (
+    input wire [9:0] x, y,
+    output wire [1:0] card
+);
+    assign card = y < 354 || y >= 410 ? 2'd3 :
+                  x >= 144 && x < 310 ? 2'd0 :
+                  x >= 330 && x < 496 ? 2'd1 : 2'd3;
 endmodule
 
 module hand_menu (
@@ -20,13 +29,12 @@ module hand_menu (
     output wire menu_visible, countdown_visible, start_round, hold_round,
     output reg paused = 0, hand_visible = 0,
     output reg [1:0] selected_mode = 0, hover_card = 3, countdown = 3,
-    output reg [5:0] hover_frames = 0
+    output reg [6:0] hover_frames = 0
 );
     localparam [2:0] MENU = 0, COUNTDOWN = 1, STARTING = 2, ACTIVE = 3, RESULTS = 4;
-    localparam [5:0] DWELL_FRAMES = 48;
+    localparam [6:0] DWELL_FRAMES = 120;
     localparam [3:0] RETURN_FRAMES = 12;
     reg [2:0] state = MENU;
-    reg [6:0] result_frames = 0;
     reg [5:0] second_frames = 0;
     reg [3:0] return_frames = 0;
     reg [2:0] sample_age = 6;
@@ -36,8 +44,15 @@ module hand_menu (
     // Camera samples arrive at about half the VGA tick rate. A missing hand
     // stops the round on the next tick; stale samples expire after six ticks.
     wire seen = !lost && (pending ? present : hand_visible && sample_age < 5);
-    wire [1:0] card;
-    hand_menu_region hit_test (.x(hand_x), .y({1'b0,hand_y}), .card(card));
+    wire [1:0] mode_card, result_card;
+    hand_menu_region hit_test (.x(hand_x), .y({1'b0,hand_y}), .card(mode_card));
+    hand_result_region result_hit (.x(hand_x), .y({1'b0,hand_y}), .card(result_card));
+    wire [9:0] growth = hover_frames >= 12 ? 10'd12 : {3'b0,hover_frames};
+    wire [9:0] focus_center = 10'd120 + 10'(200 * hover_card);
+    wire in_focus = hover_card != 3 && hand_x >= focus_center - 10'd88 - growth &&
+                    hand_x < focus_center + 10'd88 + growth &&
+                    {1'b0,hand_y} >= 10'd198 - growth && {1'b0,hand_y} < 10'd298 + growth;
+    wire [1:0] card = state == RESULTS ? result_card : in_focus ? hover_card : mode_card;
 
     assign menu_visible = state == MENU;
     assign countdown_visible = state == COUNTDOWN || state == STARTING;
@@ -64,7 +79,7 @@ module hand_menu (
                 end
             end
             case (state)
-                MENU: begin
+                MENU, RESULTS: begin
                     if (!seen || card == 3) begin
                         hover_card <= 3;
                         hover_frames <= 0;
@@ -72,11 +87,15 @@ module hand_menu (
                         hover_card <= card;
                         hover_frames <= 1;
                     end else if (hover_frames == DWELL_FRAMES - 1'b1) begin
-                        selected_mode <= card;
+                        hover_card <= 3;
                         hover_frames <= 0;
-                        countdown <= 3;
-                        second_frames <= 0;
-                        state <= COUNTDOWN;
+                        if (state == RESULTS && card == 1) state <= MENU;
+                        else begin
+                            if (state == MENU) selected_mode <= card;
+                            countdown <= 3;
+                            second_frames <= 0;
+                            state <= COUNTDOWN;
+                        end
                     end else hover_frames <= hover_frames + 1'b1;
                 end
                 COUNTDOWN: if (seen && !paused) begin
@@ -89,15 +108,9 @@ module hand_menu (
                 STARTING: if (start_round) state <= ACTIVE;
                 ACTIVE: if (game_over) begin
                     state <= RESULTS;
-                    result_frames <= 0;
+                    hover_card <= 3;
+                    hover_frames <= 0;
                     paused <= 0;
-                end
-                RESULTS: begin
-                    if (result_frames == 119) begin
-                        state <= MENU;
-                        hover_card <= 3;
-                        hover_frames <= 0;
-                    end else result_frames <= result_frames + 1'b1;
                 end
                 default: state <= MENU;
             endcase

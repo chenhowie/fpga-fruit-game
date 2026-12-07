@@ -1,6 +1,8 @@
 `timescale 1ns/1ps
 package fruit_rules;
     localparam [1:0] CLASSIC = 0, ARCADE = 1, ZEN = 2;
+    localparam [2:0] POWER_NONE = 0, POWER_ICE = 1, POWER_DOUBLE = 2,
+                     POWER_RAIN = 3, POWER_SHIELD = 4, POWER_GOLD = 5;
     localparam [8:0] LAUNCH_Y = 510;
 
     // Profile numbers are shared by the spawner and the trajectory ROM.

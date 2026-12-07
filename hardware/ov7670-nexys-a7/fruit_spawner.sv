@@ -3,6 +3,7 @@ module fruit_spawner #(
     parameter [31:0] SIM_SEED = 0
 ) (
     input wire clk, frame_tick, start_round, playing, paused, end_round,
+    input wire rush, finale,
     input wire [1:0] mode,
     input wire [2:0] free_slots,
     output wire launch_valid,
@@ -10,7 +11,7 @@ module fruit_spawner #(
     output wire [2:0] launch_profile,
     output wire signed [4:0] launch_drift_q2,
     output wire [1:0] launch_kind,
-    output wire launch_bomb
+    output wire launch_bomb, finale_launch
 );
     import fruit_rules::*;
     localparam [2:0] SOLO = 0, PAIR = 1, COMBO = 2, SCATTER = 3, DANGER = 4, NONE = 7;
@@ -24,6 +25,7 @@ module fruit_spawner #(
     reg [2:0] group_size = 0;
     reg [1:0] launch_index = 0;
     reg planned = 0;
+    reg planned_finale = 0, finale_finished = 0;
     // Per fruit: offset, apex X, flight profile, horizontal drift, style, bomb.
     reg [26:0] queue [0:3];
 
@@ -87,6 +89,12 @@ module fruit_spawner #(
                     center = 240 + 16 * int'(pick(layout[15:8],6'd11));
                     apex = center + ((index[0] ^ layout[4]) ? 48 : -48);
                     if (index != 0) offset = 6'd7 + pick(layout[31:24],6'd8);
+                    if (layout[7:6] == 2'd3) begin
+                        // The shorter second arc reaches the shared center after a stagger.
+                        apex = 320 + ((index[0] ^ layout[4]) ? -8 : 8);
+                        profile = index == 0 ? FLIGHT_26 : FLIGHT_24;
+                        drift = (index[0] ^ layout[4] ^ draw[5]) ? -5'sd12 : 5'sd12;
+                    end
                 end
                 COMBO: begin
                     center = 288 + 16 * int'(pick(layout[15:8],6'd5));
@@ -153,11 +161,12 @@ module fruit_spawner #(
     wire [2:0] drawn_pattern = weighted_pattern(mode,random_bits[3:0]);
     wire repeat_pattern = drawn_pattern == previous_pattern &&
                          (drawn_pattern == SCATTER || drawn_pattern == older_pattern);
-    wire [2:0] candidate = hazard_due ? DANGER :
+    wire [2:0] candidate = finale ? COMBO : hazard_due ? DANGER :
                            repeat_pattern ? {1'b0,(drawn_pattern[1:0] + 2'd1)} : drawn_pattern;
     wire [2:0] candidate_size = candidate == DANGER ? (random_bits[7] ? 3'd3 : 3'd2) : candidate + 3'd1;
     wire [5:0] gap = mode == CLASSIC ? 6'd20 + pick(random_bits[23:16],6'd21) :
-                     mode == ARCADE  ? 6'd12 + pick(random_bits[23:16],6'd17) :
+                     mode == ARCADE  ? (rush ? 6'd5 + pick(random_bits[23:16],6'd7) :
+                                               6'd12 + pick(random_bits[23:16],6'd17)) :
                                         6'd24 + pick(random_bits[23:16],6'd21);
 
     wire [26:0] descriptor = queue[launch_index];
@@ -166,8 +175,11 @@ module fruit_spawner #(
     assign {launch_apex_x,launch_profile,launch_drift_q2,launch_kind,launch_bomb} = descriptor[20:0];
     // Reserve the whole group at its first launch. Only this queue can add targets.
     wire room_to_start = pattern == DANGER ? free_slots == 4 : free_slots >= group_size;
-    assign launch_valid = playing && !paused && !end_round && planned && wait_frames == 0 &&
+    wire install_finale = finale && !planned_finale && launch_index == 0;
+    assign launch_valid = playing && !paused && !end_round && !finale_finished &&
+                          !install_finale && planned && wait_frames == 0 &&
                           (launch_index == 0 ? room_to_start : free_slots != 0);
+    assign finale_launch = launch_valid && planned_finale && launch_index == 0;
 
     always @(posedge clk) begin
         clock_count <= clock_count + 1'b1;
@@ -176,6 +188,8 @@ module fruit_spawner #(
                 random_bits <= seed;
                 wait_frames <= 19;
                 planned <= 0;
+                planned_finale <= 0;
+                finale_finished <= 0;
                 launch_index <= 0;
                 pattern <= NONE;
                 previous_pattern <= NONE;
@@ -187,8 +201,9 @@ module fruit_spawner #(
                 planned <= 0;
                 wait_frames <= 0;
             end else if (playing && !paused) begin
-                if (wait_frames != 0) wait_frames <= wait_frames - 1'b1;
-                if (!planned) begin
+                if (wait_frames != 0)
+                    wait_frames <= rush && launch_index == 0 && wait_frames > 5 ? 6'd5 : wait_frames - 1'b1;
+                if ((!planned || install_finale) && !finale_finished) begin
                     for (integer i = 0; i < 4; i = i + 1)
                         queue[i] <= describe_fruit(candidate,2'(i),random_bits,fruit_draws[8*i +: 8]);
                     pattern <= candidate;
@@ -196,7 +211,9 @@ module fruit_spawner #(
                     group_gap <= gap;
                     random_bits <= next_random;
                     planned <= 1;
+                    planned_finale <= finale;
                     launch_index <= 0;
+                    if (finale) wait_frames <= 0;
                     if (mode == CLASSIC && candidate == DANGER)
                         classic_limit <= 4'd4 + 4'(pick(next_random[21:14],6'd3));
                 end else if (launch_valid) begin
@@ -205,6 +222,8 @@ module fruit_spawner #(
                     if ({1'b0,launch_index} + 3'd1 == group_size) begin
                         wait_frames <= group_gap - 1'b1;
                         planned <= 0;
+                        launch_index <= 0;
+                        if (planned_finale) finale_finished <= 1;
                         older_pattern <= previous_pattern;
                         previous_pattern <= pattern;
                         if (mode == ARCADE)

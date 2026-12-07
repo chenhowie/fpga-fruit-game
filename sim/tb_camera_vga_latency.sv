@@ -14,6 +14,7 @@ module tb_camera_vga_latency;
     reg [79:0] popup_origins = 220;
     reg sample_graphics = 0, direct_graphics = 0;
     reg playing = 1, game_over = 0, new_best = 0;
+    reg [6:0] dwell = 60;
     reg [5:0] bonus_frames = 0;
     reg [4:0] intro_frames = 0;
     reg [1:0] selected_mode = 1;
@@ -34,6 +35,10 @@ module tb_camera_vga_latency;
     );
 
     game_display graphics (
+        .pixel_clk(vga_clk), .rotation_frame(3'd0),
+        .target_power(12'd0), .freeze_frames(8'd0), .double_frames(9'd0),
+        .rain_left(4'd0), .shield(1'b0), .rush(1'b0),
+        .result_counts(36'd0), .result_combo(4'd0), .combo_path(38'd0),
         .x(direct_graphics ? direct_x : sample_graphics ? x : 10'd1023),
         .y(direct_graphics ? direct_y : sample_graphics ? y : 10'd1023),
         .playing(playing), .game_over(game_over),
@@ -45,9 +50,9 @@ module tb_camera_vga_latency;
         .cut_direction(effect_directions), .trail_x({10'd0,10'd0,10'd30,10'd60}),
         .trail_y({9'd0,9'd0,9'd100,9'd100}), .trail_valid(4'b0011), .trail_energy(4'd13),
         .cut_x(popup_origins), .cut_y(72'd260), .cut_frames(effect_frames),
-        .cut_award(16'd2), .cut_style(16'd1), .mode(selected_mode),
+        .cut_award(40'd2), .cut_style(16'd1), .mode(selected_mode),
         .menu_visible(menu_visible), .countdown_visible(countdown_visible), .paused(paused),
-        .hover_card(2'd1), .hover_frames(6'd32), .countdown(2'd3), .lives(2'd3), .score(12'd0), .best(12'd0),
+        .hover_card(2'd1), .hover_frames(dwell), .countdown(2'd3), .lives(2'd3), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
     );
 
@@ -218,7 +223,13 @@ module tb_camera_vga_latency;
             if (left_pixel >= right_pixel || left_pixel + right_pixel != 239 + 400*card)
                 $fatal(1,"Mode card %d title is off-center: %d..%d", card,left_pixel,right_pixel);
         end
-        check_overlay(260,280,12'h9f6); // Hover progress bar.
+        check_overlay(330,187,12'h9f6); // Begins at the top center.
+        check_overlay(417,248,12'h9f6); // Clockwise down the right.
+        check_overlay(370,308,12'h9f6); // Halfway around the bottom.
+        check_overlay(221,248,12'h596); // The left edge has yet to fill.
+        dwell = 119;
+        check_overlay(221,248,12'h9f6);
+        check_overlay(302,188,12'h9f6); // Last stretch back to the top center.
         menu_visible = 0;
         countdown_visible = 1;
         check_overlay(305,238,12'hbfd); // First stroke of countdown digit 3.

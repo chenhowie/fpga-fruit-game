@@ -39,7 +39,7 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
 
    腳本建立 Nexys A7-100T 的 Vivado 專案、加入來源和 XDC、設定 top、跑綜合與實作。
    如果要用 GUI 手動加檔，把本目錄的所有 .sv 和 repo 的 rtl/ 內兩個 .sv 加入 Design Sources，
-   再把本目錄的 .xdc 加入 Constraints，
+   把本目錄的兩個 .mem 加入 Design Sources 的 Memory Initialization Files，再把 .xdc 加入 Constraints，
    將 camera_tracker_top 設成 Design Top，Part 選 xc7a100tcsg324-1，再按 Generate Bitstream。
 3. 確認建置完成且 build/timing_summary.txt 內時序通過。
    .bit 位於 build/ov7670_tracker.runs/impl_1/camera_tracker_top.bit。
@@ -67,14 +67,14 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
 
 1. 把 VGA 線接到板上 VGA 接頭，螢幕輸入選 VGA／PC。HDMI 螢幕需要 VGA 輸入、HDMI 輸出的主動轉換器。VGA 輸出是 640×480、約 60 Hz。
 2. 燒錄後會顯示全螢幕鏡像的即時影像。沒有完整影像時，背景是四色直條。確認 LD1 亮，拿紅手套在鏡頭前測 LD2 和發光圓點。
-3. 用紅手套把發光圓點移到畫面中央的 **Classic、Arcade 或 Zen** 卡片上，停留約 0.8 秒，等進度條填滿就會選定玩法，開始 **3、2、1** 倒數。移出卡片或換到另一張卡片時，停留進度會重新計算。
+3. 用紅手套把發光圓點移到畫面中央的 **Classic、Arcade 或 Zen** 卡片上，瞄上去時卡片會放大，外框從上方中央順時針填滿。停滿兩秒後進入 **3、2、1** 倒數。移出卡片或換到另一張卡片會重算停留時間。
 4. 用發光圓點劃過水果。切口和短暫刀光會跟著揮手的斜度，兩半果肉向切口兩側飛開，帶果汁和分數浮標。切到炸彈會閃紅框。要聽音效，將耳機或主動式喇叭接到板上的 3.5 mm 音訊輸出。
-5. 倒數或遊戲中把手套移出鏡頭，畫面顯示 **PAUSED / SHOW HAND**，倒數、回合時間和水果動作會暫停。手套回到畫面並持續被追蹤約 0.2 秒後會自動繼續。結算畫面約兩秒後會回到玩法選單。
+5. 倒數或遊戲中把手套移出鏡頭，畫面顯示 **PAUSED / SHOW HAND**，倒數、回合時間和水果動作會暫停。手套回到畫面並持續被追蹤約 0.2 秒後會自動繼續。結算會顯示切中、漏接、碰到炸彈和最大 Combo。停在 **REPLAY** 兩秒重玩同模式，或停在 **MENU** 兩秒回選單。
 
 | 選單位置 | 玩法 | 回合與出果規則 |
 |---|---|---|
-| 左 | Classic | 漏接三顆或切到炸彈就結束。每次隨機以 4–6 顆為門檻，達到後下一組安排炸彈。HUD 的 LEFT 顯示剩餘漏接機會。 |
-| 中 | Arcade | 60 秒，漏接無罰，連切與散拋較常出現。每第三組包含一顆炸彈，切到炸彈每顆扣 8 分。 |
+| 左 | Classic | 漏接三顆或切到炸彈就結束。每次隨機以 4–6 顆為門檻，達到後下一組安排炸彈。切中青色護盾水果可抵銷一次漏接或一次炸彈。心形顯示剩餘漏接機會。 |
+| 中 | Arcade | 60 秒，漏接無罰，連切與散拋較常出現。每第三組包含一顆炸彈，切到炸彈每顆扣 8 分。特殊水果和最後十秒衝刺在 Arcade 出現。 |
 | 右 | Zen | 90 秒，漏接無罰。單顆和接力雙顆較常出現，只有水果。 |
 
 ### 出果與刀光
@@ -91,9 +91,22 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
 
 發光圓點直接跟隨攝影機追蹤到的手套座標，刀光和切擊也沿同一條路徑。手套離開畫面時會清除游標和刀光。
 
+### 特殊水果及最後衝刺
+
+| 特殊水果 | 效果 |
+|---|---|
+| 冰藍色 | 凍結水果、出果和回合倒數約 2 秒，期間仍可切水果 |
+| 紫色 | 後續約 5 秒內，水果基本分加倍 |
+| 亮綠色 | 從左右交替拋出 10 顆獎勵水果，空中最多四個目標 |
+| 青色 | Classic 給一層護盾，抵銷下一次漏接或炸彈 |
+| 金色 | 切中加 10 分，雙倍期間為 20 分 |
+
+雙顆接力有機會換成左右交叉拋，兩顆會接近畫面中央。Arcade 最後 10 秒加快補果並有倒數提示音，最後約 4 秒安排固定三連切。最後一組開始後停止補果。
+
 ### VGA 特效
 
-切中水果會彈出大字分數、刀光與果汁飛濺。連切成功時，螢幕上方顯示命中顆數和額外分數，
+櫻桃、柳橙和西瓜各有八張 Blender 預渲染的旋轉影格。切開的果肉會翻轉，露出果皮和不同的切面紋理。
+快揮的殘影更長，結算 Combo 時會沿該刀方向亮一下。切中水果會彈出大字分數和果汁飛濺。連切成功時，螢幕上方顯示命中顆數和額外分數，
 背景會亮起一圈半透明衝擊波；炸彈命中會短暫染紅攝影機畫面，Arcade 結算時顯示扣分。
 開局有模式大標與掃光，結算會放大本局分數和 BEST，刷新紀錄會顯示 NEW BEST。
 Classic 的 LEFT 用心形表示剩餘機會；限時模式在最後十秒將倒數轉為琥珀色，
@@ -101,10 +114,14 @@ Classic 的 LEFT 用心形表示剩餘機會；限時模式在最後十秒將倒
 
 ### 計分與 Combo
 
-- 櫻桃 3 分，柳橙和西瓜各 1 分，在一刀結束時結算。一次揮手切到至少三顆水果時額外加 2 分，畫面短暫顯示 COMBO +2。分開揮手會各自結算。
+- 櫻桃 3 分，柳橙和西瓜各 1 分，在一刀結束時結算。一次揮手切到三顆額外加 2 分，切到四顆以上額外加 4 分。分開揮手會各自結算。
 - Arcade 同一刀切到炸彈時，保留基本水果分、取消該刀 Combo，再扣炸彈分數。分數最低為 0。倒數歸零或 Classic 結束時，包含該幀已命中的水果一起結算。
 - 使用新攝影機座標，兩點位移的水平與垂直絕對值合計至少 8 像素才算揮動。反向、手套消失、200 ms 沒有符合門檻的移動，或單刀滿 300 ms 時結算。手套重新出現時會先建立新座標。
-- 各玩法分別保留 BEST，以回合結算分數更新。斷電或重燒會重置紀錄。
+- 各玩法分別保留 BEST，結算時只寫入提高的紀錄。下次開機載入遊戲後會從板上 Flash 讀回。
+
+### BEST 與配置 Flash
+
+遊戲在支援的 Nexys A7-100T 16 MiB 配置 Flash 上，以 8-byte 紀錄追加寫入 `0xFF0000–0xFFFFFF`。此範圍保留給本專案的 BEST。程式會辨認晶片、驗證空白紀錄與寫後讀回，且只追加到空白位址。寫入中斷留下的壞紀錄會在下次開機時跳過。若用 Vivado 重刷 Flash，整顆晶片擦除也會清除 BEST。用 USB JTAG 燒錄新的 `.bit` 後可直接讀回已保存的紀錄。
 
 ## 確認新版 VGA 延遲
 
@@ -125,11 +142,11 @@ VGA 在垂直空白期間釋放舊緩衝區。
 | 操作 | 預期結果 |
 |---|---|
 | 紅手套從左移到右 | 鏡像中的手套與發光圓點一起移動，LD1 亮 |
-| 把紅手套的發光圓點停在任一玩法卡片 | 進度條填滿後固定所選玩法，顯示 3、2、1 後開局 |
+| 把紅手套的發光圓點停在任一玩法卡片 | 卡片放大，邊框順時針走完一圈。停滿兩秒顯示 3、2、1 |
 | 在開局倒數或遊戲中移開紅手套，再移回 | 顯示 PAUSED，倒數、回合時間和水果動作停住，手套回來後從原處繼續 |
 | 觀察 Arcade 連續出果 | 單顆、接力、三連切和散拋交替出現，最高的水果飛到離上緣約 96 像素 |
 | 用刀光掃過櫻桃邊緣 | 可見果身寬約 44 像素，有少量擦邊容錯 |
-| Arcade 用一刀與三刀各切三顆同類水果 | 一刀三顆比三刀多得 2 分 |
+| Arcade 用一刀與三刀各切三顆同類水果 | 一刀三顆比三刀多得 2 分，一刀四顆有 4 分獎勵 |
 | Classic 漏接三顆或切到炸彈 | 回合結束並更新 Classic 的 BEST |
 | Arcade 60 秒及 Zen 90 秒 | 倒數後結算，兩個模式的 BEST 分開保存 |
 
@@ -170,15 +187,21 @@ red_min 為 8，red_delta 為 3。遊戲版另外啟用高飽和紅色篩選，
 ```bash
 fpga=hardware/ov7670-nexys-a7
 game_sources=("$fpga"/{fruit_rules,fruit_arc,fruit_spawner,fruit_game}.sv)
-for suite in tb_fruit_game tb_fruit_system tb_hand_menu; do
+for suite in tb_fruit_game tb_fruit_system tb_fruit_features tb_hand_menu; do
   iverilog -g2012 -Wall -s "$suite" -o "/tmp/$suite.vvp" \
     "${game_sources[@]}" "$fpga/hand_menu.sv" "sim/$suite.sv" &&
   vvp "/tmp/$suite.vvp" || break
 done
+iverilog -g2012 -Wall -s tb_fruit_best_flash -o /tmp/fruit-best.vvp \
+  "$fpga/fruit_best_flash.sv" sim/tb_fruit_best_flash.sv && vvp /tmp/fruit-best.vvp
+iverilog -g2012 -Wall -s tb_fruit_textures -o /tmp/fruit-art.vvp \
+  "$fpga"/{fruit_rules,game_display}.sv sim/tb_fruit_textures.sv && vvp /tmp/fruit-art.vvp
 ```
 
 測試涵蓋六條軌跡、各模式 150 組排程、櫻桃切擊邊緣、30 fps 橫向與斜向三連切、炸彈、漏接和手套暫停。
 若要重算軌跡表，可執行 `python "$fpga/generate_fruit_arc.py" > "$fpga/fruit_arc.sv"`。
+另有特殊水果、衝刺、重玩、Flash 模型和旋轉影格的檢查。兩個 .mem 已隨專案提供，上板建置會直接載入。
+如果要重做 3D 圖案，可在本目錄執行 `blender -b --factory-startup -t 4 -P generate_fruit_sprites.py -- fruit_sprites.mem`。
 硬體建置和時序以 Vivado 的報告為準。
 
 腳位依 Digilent Nexys-A7-100T-Master.xdc，初始化的 VGA/RGB565 設定參考 Linux OV7670 驅動。

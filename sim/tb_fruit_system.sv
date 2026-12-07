@@ -23,7 +23,7 @@ module tb_fruit_system;
     wire [1:0] kind;
     fruit_spawner #(.SIM_SEED(32'hfe124909)) spawn (
         .clk(clk), .frame_tick(frame_tick), .start_round(start), .playing(playing),
-        .paused(pause), .end_round(ending), .mode(mode), .free_slots(free_slots),
+        .paused(pause), .end_round(ending), .rush(1'b0), .finale(1'b0), .mode(mode), .free_slots(free_slots),
         .launch_valid(launch), .launch_apex_x(apex_x), .launch_profile(profile),
         .launch_drift_q2(drift), .launch_kind(kind), .launch_bomb(hazard)
     );
@@ -105,6 +105,8 @@ module tb_fruit_system;
         integer prior, older, current_pattern, planned_size, window, local_time, next_hazard, fruits_since_bomb;
         integer expiration [0:3];
         integer duration, first_x, final_x;
+        integer opposing_pairs;
+        reg pair_left;
         reg fruit_on_left;
         reg [31:0] held_prng;
         reg [5:0] held_wait;
@@ -117,6 +119,7 @@ module tb_fruit_system;
         next_hazard = int'(spawn.classic_limit);
         launches = 0; groups = 0; first_tick = 0; last_launch = 0; last_gap = 0;
         overlap_groups = 0; danger_groups = 0; prior = -1; older = -1;
+        opposing_pairs = 0;
         fruits_since_bomb = 0;
         seen_patterns = 0; seen_types = 0;
         for (integer slot = 0; slot < 4; slot++) expiration[slot] = 0;
@@ -161,6 +164,13 @@ module tb_fruit_system;
                 end
                 if (hazard !== (current_pattern == 4 && index == 1))
                     $fatal(1,"A bomb appeared outside its reserved position.");
+                if (current_pattern == 1 && (drift == 12 || drift == -12)) begin
+                    if (index == 0) begin
+                        opposing_pairs++;
+                        pair_left = drift > 0;
+                    end else if (pair_left == (drift > 0) || apex_x < 312 || apex_x > 328)
+                        $fatal(1,"Crossing fruit must launch toward opposite sides of center.");
+                end
                 if (hazard) begin
                     fruits_since_bomb = 0;
                     next_hazard = int'(spawn.classic_limit);
@@ -221,7 +231,7 @@ module tb_fruit_system;
             end
             if (local_time > 30000) $fatal(1,"Spawner stopped making progress.");
         end
-        if (!(&seen_types) || !(&seen_patterns[3:0]) || overlap_groups == 0 ||
+        if (!(&seen_types) || !(&seen_patterns[3:0]) || overlap_groups == 0 || opposing_pairs == 0 ||
             (round_mode == ARCADE && danger_groups != 50) ||
             (round_mode == CLASSIC && danger_groups == 0) ||
             (round_mode == ZEN && danger_groups != 0))
@@ -262,7 +272,7 @@ module fruit_combo_trial #(parameter [31:0] SEED = 1, parameter REVERSE = 0) (
     integer frame_number = 0;
     fruit_game #(.SIM_SEED(SEED)) game (
         .clk(clk), .frame_tick(tick), .start_button(start), .pause_round(1'b0), .mode_switch(fruit_rules::ARCADE),
-        .sample_valid(valid), .sample_present(present), .sample_x(x), .sample_y(y),
+        .saved_best_valid(1'b0), .saved_best(36'd0), .sample_valid(valid), .sample_present(present), .sample_x(x), .sample_y(y),
         .target_active(targets), .target_x(centers_x), .target_y(centers_y),
         .fruit_type(kinds), .score(score), .combo_count(combo_count)
     );

@@ -5,8 +5,11 @@ set rtl_dir [file normalize [file join $source_dir .. .. rtl]]
 foreach name {unsigned_divider glove_tracker} {
     add_files -fileset sources_1 -norecurse [file join $rtl_dir "$name.sv"]
 }
-foreach name {ov7670_init ov7670_capture ov7670_xclk camera_snapshot vga_pixel_clock camera_vga tracking_mailbox hand_menu fruit_rules fruit_arc fruit_spawner fruit_game game_display game_audio camera_tracker_top} {
+foreach name {ov7670_init ov7670_capture ov7670_xclk camera_snapshot vga_pixel_clock camera_vga tracking_mailbox hand_menu fruit_rules fruit_arc fruit_spawner fruit_game game_display fruit_best_flash game_audio camera_tracker_top} {
     add_files -fileset sources_1 -norecurse [file join $source_dir "$name.sv"]
+}
+foreach image {fruit_sprites.mem fruit_sprite_palette.mem} {
+    add_files -fileset sources_1 -norecurse [file join $source_dir $image]
 }
 add_files -fileset constrs_1 -norecurse [file join $source_dir nexys_a7_100t_camera.xdc]
 set_property top camera_tracker_top [get_filesets sources_1]

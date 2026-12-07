@@ -2,7 +2,7 @@
 
 ## VGA 遊戲與上板測試
 
-下載 `main` 的完整專案，用 `hardware/ov7670-nexys-a7/build.tcl` 重新建置並燒錄。接上 VGA 螢幕，攝影機會以全螢幕鏡像顯示。用紅手套把發光圓點移到 Classic、Arcade 或 Zen 上，停約 0.8 秒，等 3、2、1 倒數完就能開始。手套離開畫面時會暫停，回到畫面後自動繼續。步驟、接線與延遲驗收都在[上板教學](hardware/ov7670-nexys-a7/README.md)。
+下載 `main` 的完整專案，用 `hardware/ov7670-nexys-a7/build.tcl` 重新建置並燒錄。接上 VGA 螢幕，攝影機會以全螢幕鏡像顯示。用紅手套把發光圓點移到 Classic、Arcade 或 Zen 上，停滿兩秒，外框順時針填滿後進入 3、2、1 倒數。手套離開畫面時會暫停，回到畫面後自動繼續。步驟、接線與延遲驗收都在[上板教學](hardware/ov7670-nexys-a7/README.md)。
 
 ## Windows 快速開始：用 USB 看攝影機截圖
 
