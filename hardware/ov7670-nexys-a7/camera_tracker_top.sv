@@ -126,13 +126,14 @@ module camera_tracker_top (
 
     wire sample_valid, sample_present;
     wire [9:0] sample_x, cursor_x;
-    wire [29:0] target_x;
+    wire [39:0] target_x;
+    wire [7:0] fruit_type;
     wire [8:0] sample_y, cursor_y;
-    wire [26:0] target_y;
+    wire [35:0] target_y;
     wire [39:0] trail_x;
     wire [35:0] trail_y;
     wire [3:0] trail_valid, trail_energy;
-    wire [5:0] cut_vertical;
+    wire [7:0] cut_vertical;
     tracking_mailbox tracking (
         .src_clk(cam_pclk), .src_valid(result_valid), .src_present(hand_present && valid_frame),
         .src_x(screen_hand_x), .src_y(hand_y), .dst_clk(pixel_clk),
@@ -140,7 +141,7 @@ module camera_tracker_top (
     );
 
     wire playing, game_over, cursor_visible;
-    wire [2:0] target_active, bomb;
+    wire [3:0] target_active, bomb;
     wire [1:0] mode, next_mode, lives, sound;
     wire [6:0] remaining_time;
     wire [3:0] combo_count;
@@ -152,17 +153,17 @@ module camera_tracker_top (
     wire [6:0] penalty_amount;
     wire [2:0] camera_tint;
     wire [3:0] bomb_flash;
-    wire [59:0] cut_x;
-    wire [53:0] cut_y;
-    wire [29:0] cut_frames;
-    wire [11:0] cut_award, cut_style;
+    wire [79:0] cut_x;
+    wire [71:0] cut_y;
+    wire [39:0] cut_frames;
+    wire [15:0] cut_award, cut_style;
     wire [11:0] score, best;
     fruit_game game (
         .clk(pixel_clk), .frame_tick(frame_tick), .start_button(stable_button),
         .mode_switch(controls[1:0]), .sample_valid(sample_valid),
         .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
         .playing(playing), .game_over(game_over), .target_active(target_active),
-        .bomb(bomb), .target_x(target_x), .target_y(target_y),
+        .bomb(bomb), .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y),
         .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
         .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
         .bomb_flash(bomb_flash), .combo_bonus(), .combo_count(combo_count), .bonus_frames(bonus_frames),
@@ -175,7 +176,7 @@ module camera_tracker_top (
     game_display graphics (
         .x(scan_x), .y(scan_y), .playing(playing), .game_over(game_over),
         .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible),
-        .target_x(target_x), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
+        .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
         .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
         .bomb_flash(bomb_flash), .camera_tint(camera_tint), .combo_count(combo_count), .bonus_frames(bonus_frames),
         .intro_frames(intro_frames), .score_flash(score_flash), .new_best(new_best), .record_frames(record_frames),

@@ -9,8 +9,8 @@ module tb_camera_vga_latency;
     reg [9:0] camera_x = 0;
     reg [8:0] camera_y = 0;
     reg [3:0] bomb_flash = 0;
-    reg [29:0] effect_frames = 24;
-    reg [59:0] popup_origins = 220;
+    reg [39:0] effect_frames = 24;
+    reg [79:0] popup_origins = 220;
     reg sample_graphics = 0, direct_graphics = 0;
     reg playing = 1, game_over = 0, new_best = 0;
     reg [5:0] bonus_frames = 0;
@@ -34,15 +34,15 @@ module tb_camera_vga_latency;
         .x(direct_graphics ? direct_x : sample_graphics ? x : 10'd1023),
         .y(direct_graphics ? direct_y : sample_graphics ? y : 10'd1023),
         .playing(playing), .game_over(game_over),
-        .target_active(3'b111), .bomb(3'b100), .cursor_visible(1'b1),
-        .target_x({10'd520,10'd420,10'd320}), .target_y({9'd200,9'd200,9'd200}), .cursor_x(10'd100), .cursor_y(9'd100),
+        .target_active(4'b1111), .bomb(4'b0100), .fruit_type({2'd0,2'd0,2'd2,2'd1}), .cursor_visible(1'b1),
+        .target_x({10'd250,10'd520,10'd420,10'd320}), .target_y({9'd200,9'd200,9'd200,9'd200}), .cursor_x(10'd100), .cursor_y(9'd100),
         .remaining_time(7'd27), .bomb_flash(bomb_flash), .camera_tint(camera_tint), .combo_count(4'd3), .bonus_frames(bonus_frames),
         .intro_frames(intro_frames), .score_flash(5'd0), .new_best(new_best), .record_frames(6'd0),
         .bomb_x(10'd140), .bomb_y(9'd200), .penalty_frames(5'd0), .penalty_amount(7'd0),
-        .cut_vertical(6'b0), .trail_x({10'd0,10'd0,10'd30,10'd60}),
+        .cut_vertical(8'b0), .trail_x({10'd0,10'd0,10'd30,10'd60}),
         .trail_y({9'd0,9'd0,9'd100,9'd100}), .trail_valid(4'b0011), .trail_energy(4'd13),
-        .cut_x(popup_origins), .cut_y(54'd260), .cut_frames(effect_frames),
-        .cut_award(12'd2), .cut_style(12'd0), .mode(2'd1), .next_mode(2'd2), .lives(2'd3), .score(12'd0), .best(12'd0),
+        .cut_x(popup_origins), .cut_y(72'd260), .cut_frames(effect_frames),
+        .cut_award(16'd2), .cut_style(16'd1), .mode(2'd1), .next_mode(2'd2), .lives(2'd3), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
     );
 
@@ -119,6 +119,7 @@ module tb_camera_vga_latency;
         check_pixel(45, 100, 12'h5ce); // Older blade segment.
         check_pixel(80, 100, 12'hfff); // Bright leading segment.
         check_pixel(100, 100, 12'hfff); // Cursor core.
+        check_pixel(250, 200, 12'hf35); // Cherry in the fourth slot.
         check_pixel(320, 200, 12'hf83);
         check_pixel(420, 200, 12'h8d2);
         check_pixel(520, 200, 12'hfab);

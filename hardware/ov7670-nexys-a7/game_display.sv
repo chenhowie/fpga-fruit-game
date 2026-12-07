@@ -2,9 +2,10 @@
 module game_display (
     input wire [9:0] x, y,
     input wire playing, game_over, cursor_visible,
-    input wire [2:0] target_active, bomb,
-    input wire [29:0] target_x,
-    input wire [26:0] target_y,
+    input wire [3:0] target_active, bomb,
+    input wire [39:0] target_x,
+    input wire [7:0] fruit_type,
+    input wire [35:0] target_y,
     input wire [9:0] cursor_x,
     input wire [8:0] cursor_y,
     input wire [39:0] trail_x,
@@ -22,11 +23,11 @@ module game_display (
     input wire [6:0] penalty_amount,
     output wire [2:0] camera_tint,
     input wire [3:0] bomb_flash,
-    input wire [59:0] cut_x,
-    input wire [53:0] cut_y,
-    input wire [29:0] cut_frames,
-    input wire [11:0] cut_award, cut_style,
-    input wire [5:0] cut_vertical,
+    input wire [79:0] cut_x,
+    input wire [71:0] cut_y,
+    input wire [39:0] cut_frames,
+    input wire [15:0] cut_award, cut_style,
+    input wire [7:0] cut_vertical,
     input wire [11:0] score, best,
     output reg [11:0] color,
     output reg overlay_pixel
@@ -127,37 +128,40 @@ module game_display (
 
     function automatic [11:0] fruit_fill(input [1:0] style);
         case (style)
-            0: fruit_fill = 12'hf83;
-            1: fruit_fill = 12'h8d2;
-            default: fruit_fill = 12'hf4b;
+            0: fruit_fill = 12'hf35;
+            1: fruit_fill = 12'hf83;
+            default: fruit_fill = 12'h8d2;
         endcase
     endfunction
 
-    wire [2:0] target_visible;
-    wire [35:0] target_color;
-    for (genvar slot = 0; slot < 3; slot++) begin : sprite
+    wire [3:0] target_visible;
+    wire [47:0] target_color;
+    for (genvar slot = 0; slot < 4; slot++) begin : sprite
         wire [9:0] center_x = target_x[10*slot +: 10];
         wire [9:0] center_y = {1'b0,target_y[9*slot +: 9]};
         wire [9:0] dx = x >= center_x ? x - center_x : center_x - x;
         wire [9:0] dy = y >= center_y ? y - center_y : center_y - y;
         wire [10:0] diagonal = {1'b0,dx} + {1'b0,dy};
-        wire body = dx <= 22 && dy <= 22 && diagonal <= 34;
-        wire stem = dx <= 3 && y < center_y && dy >= 20 && dy <= 26;
+        wire [1:0] kind = fruit_type[2*slot +: 2];
+        wire [9:0] radius = bomb[slot] || kind == 1 ? 10'd22 : kind == 0 ? 10'd14 : 10'd30;
+        wire [10:0] diagonal_limit = bomb[slot] || kind == 1 ? 11'd34 : kind == 0 ? 11'd22 : 11'd46;
+        wire body = dx <= radius && dy <= radius && diagonal <= diagonal_limit;
+        wire stem = dx <= 3 && y < center_y && dy >= radius - 10'd2 && dy <= radius + 10'd4;
         wire bomb_mark = (dx <= 10 && dy <= 2) || (dx <= 2 && dy <= 10);
-        wire [11:0] fruit_edge = slot == 0 ? 12'h831 : slot == 1 ? 12'h351 : 12'h814;
-        wire [11:0] fruit_shade = slot == 0 ? 12'hc51 : slot == 1 ? 12'h6a2 : 12'hc26;
-        wire [11:0] fruit_glint = slot == 0 ? 12'hfec : slot == 1 ? 12'hefa : 12'hfce;
+        wire [11:0] fruit_edge = kind == 0 ? 12'h814 : kind == 1 ? 12'h831 : 12'h351;
+        wire [11:0] fruit_shade = kind == 0 ? 12'hc26 : kind == 1 ? 12'hc51 : 12'h6a2;
+        wire [11:0] fruit_glint = kind == 0 ? 12'hfce : kind == 1 ? 12'hfec : 12'hefa;
         wire shine = x < center_x && y < center_y && dx >= 5 && dy >= 5 &&
                      dx <= 15 && dy <= 13 && diagonal >= 16 && diagonal <= 24;
         wire shade = y >= center_y && (dy >= 10 || (x >= center_x && diagonal >= 17));
         assign target_visible[slot] = target_active[slot] && (body || stem);
         assign target_color[12*slot +: 12] = stem ? (bomb[slot] ? 12'hff3 : 12'h6e3) :
             bomb[slot] ? (bomb_mark ? 12'hfab : diagonal > 29 ? 12'ha34 : 12'h323) :
-            diagonal > 30 ? fruit_edge : shine ? fruit_glint : shade ? fruit_shade : fruit_fill(2'(slot));
+            diagonal > diagonal_limit - 11'd4 ? fruit_edge : shine ? fruit_glint : shade ? fruit_shade : fruit_fill(kind);
     end
-    wire [5:0] split_visible, popup_visible, popup_shadow, sparks, slash_flash, cut_ring;
-    wire [71:0] split_color;
-    for (genvar effect = 0; effect < 6; effect++) begin : cut_effect
+    wire [7:0] split_visible, popup_visible, popup_shadow, sparks, slash_flash, cut_ring;
+    wire [95:0] split_color;
+    for (genvar effect = 0; effect < 8; effect++) begin : cut_effect
         wire [4:0] frames_left = cut_frames[5*effect +: 5];
         wire [4:0] age = 5'd24 - frames_left;
         wire [9:0] center_x = cut_x[10*effect +: 10];
@@ -170,8 +174,11 @@ module game_display (
         wire [9:0] across = cut_vertical[effect] ? dx : dy;
         wire [9:0] half_x = separation - {5'b0,age};
         wire [10:0] diagonal = {1'b0,half_x} + {1'b0,across};
+        wire [1:0] kind = cut_style[2*effect +: 2];
+        wire [9:0] radius = kind == 0 ? 10'd14 : kind == 1 ? 10'd22 : 10'd30;
+        wire [10:0] diagonal_limit = kind == 0 ? 11'd22 : kind == 1 ? 11'd34 : 11'd46;
         assign split_visible[effect] = frames_left > 6 && separation > {5'b0,age} &&
-                                        half_x <= 22 && across <= 22 && diagonal <= 34;
+                                        half_x <= radius && across <= radius && diagonal <= diagonal_limit;
         assign split_color[12*effect +: 12] = half_x <= 2 ? 12'hffd :
                                                fruit_fill(cut_style[2*effect +: 2]);
 
@@ -284,13 +291,13 @@ module game_display (
     always @* begin
         overlay_pixel = 0;
         color = 12'h000;
-        for (integer slot = 0; slot < 3; slot = slot + 1)
+        for (integer slot = 0; slot < 4; slot = slot + 1)
             if (playing && target_visible[slot]) begin
                 overlay_pixel = 1;
                 color = target_color[12*slot +: 12];
             end
 
-        for (integer effect = 0; effect < 6; effect = effect + 1) begin
+        for (integer effect = 0; effect < 8; effect = effect + 1) begin
             if (split_visible[effect]) begin
                 overlay_pixel = 1;
                 color = split_color[12*effect +: 12];
