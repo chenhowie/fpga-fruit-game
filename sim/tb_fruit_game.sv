@@ -51,6 +51,7 @@ module tb_fruit_game;
         game.target_active = mask;
         game.bomb = hazards;
         game.delay_frames = 63;
+        game.wave_left = 0;
         for (integer slot = 0; slot < 3; slot = slot + 1) begin
             game.position_x[slot] = 13'(400 + 400 * slot);
             game.height[slot] = 13'd800;
@@ -61,6 +62,25 @@ module tb_fruit_game;
 
     task automatic wait_for_wave;
         while (target_active == 0) step_frame();
+    endtask
+
+    task automatic finish_wave;
+        reg [2:0] before_mask;
+        integer last_launch;
+        integer frame;
+        before_mask = target_active;
+        last_launch = 0;
+        frame = 0;
+        while (game.wave_left != 0) begin
+            step_frame();
+            frame++;
+            if (target_active != before_mask) begin
+                if ($countones(target_active ^ before_mask) != 1 || frame - last_launch < 5)
+                    $fatal(1,"Targets should launch individually with a delay.");
+                before_mask = target_active;
+                last_launch = frame;
+            end
+        end
     endtask
 
     task automatic clear_wave;
@@ -121,10 +141,12 @@ module tb_fruit_game;
         start_round(1);
         if (mode != 1 || remaining_time != 60 || best != 0) $fatal(1,"Wrong Arcade start.");
         wait_for_wave();
-        if ($countones(target_active) != 2 || |bomb) $fatal(1,"Expected an opening two-fruit wave.");
-        clear_wave(); wait_for_wave();
-        if (target_active != 3'b111 || |bomb) $fatal(1,"Expected a three-fruit wave.");
-        clear_wave(); wait_for_wave();
+        if ($countones(target_active) != 1) $fatal(1,"Arcade first fruit should launch alone.");
+        finish_wave();
+        if (|bomb) $fatal(1,"Opening wave should contain fruit only.");
+        clear_wave(); wait_for_wave(); finish_wave();
+        if (|bomb) $fatal(1,"Second wave should contain fruit only.");
+        clear_wave(); wait_for_wave(); finish_wave();
         if (target_active != 3'b111 || $countones(bomb) != 1) $fatal(1,"Expected a mixed bomb wave.");
 
         set_targets(3'b111, 0);
@@ -141,6 +163,8 @@ module tb_fruit_game;
         sample(0,0); sample(1,150); sample(1,240);
         sample(0,0); sample(1,250); sample(1,340); sample(0,0);
         if (score != 12'h008) $fatal(1,"Separate swipes were combined.");
+        if (game.trail_valid != 0 || game.trail_energy != 0)
+            $fatal(1,"The blade trail must clear when camera tracking is lost.");
 
         set_targets(3'b111, 3'b010);
         sample(1,50); sample(1,350); sample(0,0);
@@ -173,11 +197,37 @@ module tb_fruit_game;
 
         start_round(3);
         if (mode != 2 || remaining_time != 90 || best != 0) $fatal(1,"Mode 11 must alias Zen.");
-        for (integer wave = 0; wave < 8; wave = wave + 1) begin
-            wait_for_wave();
-            if (target_active != 3'b111 || |bomb) $fatal(1,"Zen should only spawn fruit trios.");
-            clear_wave();
+        begin : zen_launches
+            reg [2:0] seen_sizes;
+            reg [9:0] first_x;
+            reg signed [8:0] first_vy;
+            reg different_x, different_vy;
+            seen_sizes = 0;
+            different_x = 0;
+            different_vy = 0;
+            for (integer wave = 0; wave < 24; wave = wave + 1) begin
+                wait_for_wave();
+                if (wave == 0) begin
+                    first_x = target_x[9:0];
+                    first_vy = game.velocity[0];
+                end else begin
+                    if (target_x[9:0] != first_x) different_x = 1;
+                    if (game.velocity[0] != first_vy) different_vy = 1;
+                end
+                finish_wave();
+                if (|(bomb & target_active)) $fatal(1,"Zen spawned a bomb.");
+                seen_sizes[$countones(target_active)-1] = 1;
+                clear_wave();
+            end
+            if (!(&seen_sizes) || !different_x || !different_vy)
+                $fatal(1,"Expected all group sizes and varying origins and speeds.");
         end
+        set_targets(3'b001, 0);
+        game.velocity[0] = -2;
+        game.vx[0] = 16;
+        step_frame();
+        if (game.velocity[0] != -1 || target_x[9:0] != 102)
+            $fatal(1,"Expected softened vertical acceleration and horizontal drift near the apex.");
         set_targets(3'b001, 0);
         sample(0,0); sample(1,50); sample(1,140);
         for (integer move = 1; move <= 8; move++) sample(1,10'(140 + 10*move));

@@ -7,6 +7,9 @@ module game_display (
     input wire [26:0] target_y,
     input wire [9:0] cursor_x,
     input wire [8:0] cursor_y,
+    input wire [39:0] trail_x,
+    input wire [35:0] trail_y,
+    input wire [3:0] trail_valid, trail_energy,
     input wire [1:0] mode, next_mode, lives,
     input wire [6:0] remaining_time,
     input wire combo_bonus,
@@ -15,6 +18,7 @@ module game_display (
     input wire [53:0] cut_y,
     input wire [29:0] cut_frames,
     input wire [11:0] cut_award, cut_style,
+    input wire [5:0] cut_vertical,
     input wire [11:0] score, best,
     output reg [11:0] color,
     output reg overlay_pixel
@@ -111,13 +115,18 @@ module game_display (
         wire body = dx <= 22 && dy <= 22 && diagonal <= 34;
         wire stem = dx <= 3 && y < center_y && dy >= 20 && dy <= 26;
         wire bomb_mark = (dx <= 10 && dy <= 2) || (dx <= 2 && dy <= 10);
-        wire [11:0] fruit_edge = slot == 0 ? 12'hb41 : slot == 1 ? 12'h481 : 12'ha25;
+        wire [11:0] fruit_edge = slot == 0 ? 12'h831 : slot == 1 ? 12'h351 : 12'h814;
+        wire [11:0] fruit_shade = slot == 0 ? 12'hc51 : slot == 1 ? 12'h6a2 : 12'hc26;
+        wire [11:0] fruit_glint = slot == 0 ? 12'hfec : slot == 1 ? 12'hefa : 12'hfce;
+        wire shine = x < center_x && y < center_y && dx >= 5 && dy >= 5 &&
+                     dx <= 15 && dy <= 13 && diagonal >= 16 && diagonal <= 24;
+        wire shade = y >= center_y && (dy >= 10 || (x >= center_x && diagonal >= 17));
         assign target_visible[slot] = target_active[slot] && (body || stem);
         assign target_color[12*slot +: 12] = stem ? (bomb[slot] ? 12'hff3 : 12'h6e3) :
             bomb[slot] ? (bomb_mark ? 12'hfab : diagonal > 29 ? 12'ha34 : 12'h323) :
-            diagonal > 29 ? fruit_edge : fruit_fill(2'(slot));
+            diagonal > 30 ? fruit_edge : shine ? fruit_glint : shade ? fruit_shade : fruit_fill(2'(slot));
     end
-    wire [5:0] split_visible, popup_visible;
+    wire [5:0] split_visible, popup_visible, sparks, slash_flash;
     wire [71:0] split_color;
     for (genvar effect = 0; effect < 6; effect++) begin : cut_effect
         wire [4:0] frames_left = cut_frames[5*effect +: 5];
@@ -127,12 +136,31 @@ module game_display (
         wire [9:0] center_y = origin_y + {4'b0,age,1'b0};
         wire [9:0] dx = x >= center_x ? x - center_x : center_x - x;
         wire [9:0] dy = y >= center_y ? y - center_y : center_y - y;
-        wire [9:0] half_x = dx - {5'b0,age};
-        wire [10:0] diagonal = {1'b0,half_x} + {1'b0,dy};
-        assign split_visible[effect] = frames_left != 0 && dx > {5'b0,age} &&
-                                        half_x <= 22 && dy <= 22 && diagonal <= 34;
+        // The two pieces separate across the cut, while both fall.
+        wire [9:0] separation = cut_vertical[effect] ? dy : dx;
+        wire [9:0] across = cut_vertical[effect] ? dx : dy;
+        wire [9:0] half_x = separation - {5'b0,age};
+        wire [10:0] diagonal = {1'b0,half_x} + {1'b0,across};
+        assign split_visible[effect] = frames_left != 0 && separation > {5'b0,age} &&
+                                        half_x <= 22 && across <= 22 && diagonal <= 34;
         assign split_color[12*effect +: 12] = half_x <= 2 ? 12'hffd :
                                                fruit_fill(cut_style[2*effect +: 2]);
+
+        wire [9:0] burst_y = origin_y - {5'b0,age};
+        wire [9:0] fall_y = origin_y + {4'b0,age,1'b0} + {5'b0,age};
+        wire [9:0] rise_dist = y >= burst_y ? y - burst_y : burst_y - y;
+        wire [9:0] fall_dist = y >= fall_y ? y - fall_y : fall_y - y;
+        wire [9:0] spread = {4'b0,age,1'b0} + {5'b0,age} + 10'd12;
+        wire [9:0] spray_dist = dx >= spread ? dx - spread : spread - dx;
+        wire [9:0] inner_dist = dx >= (spread >> 1) ? dx - (spread >> 1) : (spread >> 1) - dx;
+        assign sparks[effect] = frames_left > 2 &&
+                                ((spray_dist <= 3 && rise_dist <= (age < 9 ? 3 : 1)) ||
+                                 (inner_dist <= 2 && fall_dist <= 3));
+        wire [9:0] slash_y = y >= origin_y ? y - origin_y : origin_y - y;
+        wire [9:0] flash_length = 10'd24 + {4'b0,age,1'b0};
+        assign slash_flash[effect] = frames_left >= 16 &&
+                                     (cut_vertical[effect] ? slash_y <= 1 && dx <= flash_length :
+                                                             dx <= 1 && slash_y <= flash_length);
 
         wire [9:0] popup_x = x - (center_x - 10'd8);
         wire [9:0] popup_y = y - (origin_y - 10'd34 - {5'b0,age});
@@ -145,10 +173,36 @@ module game_display (
 
     wire [9:0] cursor_dx = x >= cursor_x ? x - cursor_x : cursor_x - x;
     wire [9:0] cursor_dy = y >= {1'b0,cursor_y} ? y - {1'b0,cursor_y} : {1'b0,cursor_y} - y;
-    wire cursor = cursor_visible &&
-                  ((cursor_dx <= 1 && cursor_dy <= 10) || (cursor_dy <= 1 && cursor_dx <= 10));
-    wire cursor_border = cursor_visible &&
-                         ((cursor_dx <= 2 && cursor_dy <= 11) || (cursor_dy <= 2 && cursor_dx <= 11));
+    wire [10:0] cursor_dist = {1'b0,cursor_dx} + {1'b0,cursor_dy};
+    wire cursor_core = cursor_dx <= 3 && cursor_dy <= 3 && cursor_dist <= 4;
+    wire cursor_dot = cursor_dx <= 6 && cursor_dy <= 6 && cursor_dist <= 8;
+    wire cursor_glow = cursor_dx <= 8 && cursor_dy <= 8 && cursor_dist <= 11;
+
+    wire [49:0] nodes_x = {trail_x,cursor_x};
+    wire [44:0] nodes_y = {trail_y,cursor_y};
+    wire [3:0] trail_pixel;
+    for (genvar segment = 0; segment < 4; segment++) begin : blade
+        wire signed [11:0] ax = $signed({2'b0,nodes_x[10*segment +: 10]});
+        wire signed [11:0] ay = $signed({3'b0,nodes_y[9*segment +: 9]});
+        wire signed [11:0] bx = $signed({2'b0,nodes_x[10*(segment+1) +: 10]});
+        wire signed [11:0] by = $signed({3'b0,nodes_y[9*(segment+1) +: 9]});
+        wire signed [11:0] px = $signed({2'b0,x});
+        wire signed [11:0] py = $signed({2'b0,y});
+        wire signed [11:0] dx = bx - ax, dy = by - ay;
+        wire signed [11:0] offset_x = px - ax, offset_y = py - ay;
+        wire signed [24:0] area = dx * offset_y - dy * offset_x;
+        wire [24:0] abs_area = area[24] ? -area : area;
+        wire [11:0] width_x = dx[11] ? -dx : dx;
+        wire [11:0] width_y = dy[11] ? -dy : dy;
+        localparam signed [11:0] WIDTH = 12'(4 - segment);
+        wire in_bounds = px >= (ax < bx ? ax : bx) - WIDTH &&
+                         px <= (ax > bx ? ax : bx) + WIDTH &&
+                         py >= (ay < by ? ay : by) - WIDTH &&
+                         py <= (ay > by ? ay : by) + WIDTH;
+        assign trail_pixel[segment] = cursor_visible && trail_valid[segment] &&
+                                      trail_energy > 4'(2*segment) && in_bounds &&
+                                      abs_area <= (25'(width_x) + 25'(width_y)) * 25'(WIDTH);
+    end
 
     // HUD cells use 2x2 pixels per glyph dot, with eight dots per cell.
     wire [5:0] hud_cell = x[9:4];
@@ -216,6 +270,10 @@ module game_display (
                 overlay_pixel = 1;
                 color = split_color[12*effect +: 12];
             end
+            if (sparks[effect] || slash_flash[effect]) begin
+                overlay_pixel = 1;
+                color = slash_flash[effect] ? 12'hfff : fruit_fill(cut_style[2*effect +: 2]);
+            end
             if (popup_visible[effect]) begin
                 overlay_pixel = 1;
                 color = 12'hfff;
@@ -231,9 +289,16 @@ module game_display (
             overlay_pixel = 1;
             color = 12'hf22;
         end
-        if (cursor_border) begin
+        if (|trail_pixel) begin
             overlay_pixel = 1;
-            color = cursor ? 12'hff0 : 12'h000;
+            if (trail_pixel[0]) color = trail_energy > 7 ? 12'h9ef : 12'h58c;
+            else if (trail_pixel[1]) color = 12'h5bd;
+            else if (trail_pixel[2]) color = 12'h387;
+            else color = 12'h245;
+        end
+        if (cursor_visible && cursor_glow) begin
+            overlay_pixel = 1;
+            color = cursor_core ? 12'hfff : cursor_dot ? 12'h5df : 12'h148;
         end
     end
 endmodule

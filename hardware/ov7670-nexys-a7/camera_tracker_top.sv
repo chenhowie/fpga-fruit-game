@@ -129,6 +129,10 @@ module camera_tracker_top (
     wire [29:0] target_x;
     wire [8:0] sample_y, cursor_y;
     wire [26:0] target_y;
+    wire [39:0] trail_x;
+    wire [35:0] trail_y;
+    wire [3:0] trail_valid, trail_energy;
+    wire [5:0] cut_vertical;
     tracking_mailbox tracking (
         .src_clk(cam_pclk), .src_valid(result_valid), .src_present(hand_present && valid_frame),
         .src_x(screen_hand_x), .src_y(hand_y), .dst_clk(pixel_clk),
@@ -155,7 +159,8 @@ module camera_tracker_top (
         .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
         .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
         .bomb_flash(bomb_flash), .combo_bonus(combo_bonus), .cut_x(cut_x), .cut_y(cut_y),
-        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style),
+        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_vertical(cut_vertical),
+        .trail_x(trail_x), .trail_y(trail_y), .trail_valid(trail_valid), .trail_energy(trail_energy),
         .best(best), .sound(sound)
     );
     game_display graphics (
@@ -164,7 +169,8 @@ module camera_tracker_top (
         .target_x(target_x), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
         .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
         .bomb_flash(bomb_flash), .combo_bonus(combo_bonus), .cut_x(cut_x), .cut_y(cut_y),
-        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style),
+        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_vertical(cut_vertical),
+        .trail_x(trail_x), .trail_y(trail_y), .trail_valid(trail_valid), .trail_energy(trail_energy),
         .best(best), .color(game_rgb), .overlay_pixel(overlay_pixel)
     );
     camera_vga display (

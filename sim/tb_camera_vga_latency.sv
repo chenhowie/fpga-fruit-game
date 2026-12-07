@@ -28,6 +28,8 @@ module tb_camera_vga_latency;
         .target_active(3'b111), .bomb(3'b100), .cursor_visible(1'b1),
         .target_x({10'd520,10'd420,10'd320}), .target_y({9'd200,9'd200,9'd200}), .cursor_x(10'd100), .cursor_y(9'd100),
         .remaining_time(7'd27), .bomb_flash(bomb_flash), .combo_bonus(1'b1),
+        .cut_vertical(6'b0), .trail_x({10'd0,10'd0,10'd30,10'd60}),
+        .trail_y({9'd0,9'd0,9'd100,9'd100}), .trail_valid(4'b0011), .trail_energy(4'd13),
         .cut_x(60'd220), .cut_y(54'd260), .cut_frames(effect_frames),
         .cut_award(12'd2), .cut_style(12'd0), .mode(2'd1), .next_mode(2'd2), .lives(2'd3), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
@@ -96,7 +98,9 @@ module tb_camera_vga_latency;
         check_pixel(400, 28, 12'h153); // Combo bonus highlight.
         check_pixel(639, 40, 12'h345);
 
-        check_pixel(100, 100, 12'hff0);
+        check_pixel(45, 100, 12'h5bd); // Older blade segment.
+        check_pixel(80, 100, 12'h9ef); // Bright leading segment.
+        check_pixel(100, 100, 12'hfff); // Cursor core.
         check_pixel(320, 200, 12'hf83);
         check_pixel(420, 200, 12'h8d2);
         check_pixel(520, 200, 12'hfab);
@@ -104,7 +108,10 @@ module tb_camera_vga_latency;
         bomb_flash = 8;
         check_pixel(3, 240, 12'hf22);
         bomb_flash = 0;
-        check_pixel(219, 260, 12'hffd); // The split fruit's cut face.
+        effect_frames = 13;
+        check_pixel(247, 255, 12'hf83); // Expanding juice particle.
+        effect_frames = 18;
+        check_pixel(218, 260, 12'hffd); // The split fruit's cut face.
         effect_frames = 13;
         check_pixel(214, 270, 12'hffd);
         at_position(220,270);

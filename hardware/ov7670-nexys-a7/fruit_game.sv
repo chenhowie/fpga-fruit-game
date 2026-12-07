@@ -12,6 +12,9 @@ module fruit_game (
     output reg cursor_visible = 0,
     output reg [9:0] cursor_x = 0,
     output reg [8:0] cursor_y = 0,
+    output reg [39:0] trail_x = 0,
+    output reg [35:0] trail_y = 0,
+    output reg [3:0] trail_valid = 0, trail_energy = 0,
     output wire [1:0] mode, lives, next_mode,
     output reg [6:0] remaining_time = 0,
     output wire combo_bonus,
@@ -20,6 +23,7 @@ module fruit_game (
     output reg [53:0] cut_y = 0,
     output reg [29:0] cut_frames = 0,
     output reg [11:0] cut_award = 0, cut_style = 0,
+    output reg [5:0] cut_vertical = 0,
     output reg [11:0] score = 0,
     output wire [11:0] best,
     output reg [1:0] sound = 0
@@ -50,10 +54,12 @@ module fruit_game (
     reg signed [12:0] height [0:2];
     reg signed [8:0] velocity [0:2];
     wire signed [12:0] next_height [0:2], next_x [0:2];
+    wire [2:0] near_apex;
 
     reg [5:0] delay_frames = 0;
     reg [2:0] launches = 0;
-    reg large_arcade_wave = 0;
+    reg [1:0] wave_left = 0;
+    reg wave_has_bomb = 0;
     reg [7:0] random_bits = 8'hA7;
     reg previous_button = 0;
     reg pending_sample = 0, pending_present = 0, pending_loss = 0;
@@ -75,7 +81,9 @@ module fruit_game (
         wire [9:0] x = target_x[10*slot +: 10];
         wire [8:0] y = target_y[9*slot +: 9];
         assign target_x[10*slot +: 10] = target_active[slot] ? position_x[slot][11:2] : 10'd0;
-        assign next_x[slot] = position_x[slot] + {{7{vx[slot][5]}},vx[slot]};
+        assign near_apex[slot] = velocity[slot] >= -9'sd4 && velocity[slot] <= 9'sd4;
+        wire signed [5:0] drift = near_apex[slot] ? vx[slot] >>> 1 : vx[slot];
+        assign next_x[slot] = position_x[slot] + {{7{drift[5]}},drift};
         assign next_height[slot] = height[slot] + {{4{velocity[slot][8]}},velocity[slot]};
         assign target_y[9*slot +: 9] = !target_active[slot] || height[slot] < 0
                                       ? 9'd0 : height[slot][10:2];
@@ -177,11 +185,17 @@ module fruit_game (
     end
 
     wire arcade_bomb_wave = round_mode == ARCADE && launches == 2;
-    wire [1:0] wave_size = round_mode == CLASSIC ? 2'd1 :
-                           round_mode == ZEN || arcade_bomb_wave || large_arcade_wave ? 2'd3 : 2'd2;
-    wire launch_wave = delay_frames == 0 && count_targets(~target_active) >= wave_size && !round_ends;
-    wire [9:0] left_launch_x = 10'd48 + {6'b0,random_bits[4:1]};
-    wire signed [5:0] launch_speed = 6'sd16 + {2'b0,random_bits[7:6],2'b0};
+    wire [1:0] random_size = random_bits[1:0] == 0 ? 2'd1 :
+                             random_bits[1:0] == 3 ? 2'd3 : 2'd2;
+    wire [1:0] wave_size = round_mode == CLASSIC ? 2'd1 : arcade_bomb_wave ? 2'd3 : random_size;
+    wire [1:0] free_slot = !target_active[0] ? 2'd0 : !target_active[1] ? 2'd1 : 2'd2;
+    wire [9:0] launch_x = 10'd36 + {1'b0,random_bits,1'b0} +
+                         (random_bits[2] ? 10'd48 : 10'd0);
+    wire launch_left = launch_x >= 390 || (launch_x >= 250 && random_bits[7]);
+    wire signed [5:0] launch_speed = 6'sd7 + {2'b0,random_bits[6:3]};
+    wire signed [8:0] launch_velocity = -9'sd53 - $signed({4'b0,random_bits[4:0]});
+    wire [5:0] stagger = 6'd5 + {3'b0,random_bits[7:5]};
+    wire [5:0] group_gap = (round_mode == ARCADE ? 6'd18 : 6'd25) + {2'b0,random_bits[3:0]};
 
     always @(posedge clk) begin
         // Audio events are one clock wide, even on adjacent video frames.
@@ -197,6 +211,16 @@ module fruit_game (
                     cut_frames[5*effect +: 5] <= cut_frames[5*effect +: 5] - 1'b1;
             pending_sample <= 0;
             pending_loss <= 0;
+            if (trail_energy != 0) trail_energy <= trail_energy - 1'b1;
+            if (pending_loss || idle_frames >= 6) begin
+                trail_valid <= 0;
+                trail_energy <= 0;
+            end else if (pending_sample && pending_present && cursor_visible && speed >= 3) begin
+                trail_x <= {trail_x[29:0],cursor_x};
+                trail_y <= {trail_y[26:0],cursor_y};
+                trail_valid <= trail_energy == 0 ? 4'b0001 : {trail_valid[2:0],1'b1};
+                trail_energy <= 13;
+            end
             if (pending_sample) begin
                 cursor_visible <= pending_present;
                 cursor_x <= pending_x;
@@ -225,7 +249,10 @@ module fruit_game (
                 stroke_fruit <= 0;
                 stroke_bombs <= 0;
                 launches <= 0;
-                large_arcade_wave <= 0;
+                wave_left <= 0;
+                wave_has_bomb <= 0;
+                trail_valid <= 0;
+                trail_energy <= 0;
                 delay_frames <= 20;
             end else if (playing) begin
                 for (integer slot = 0; slot < 3; slot = slot + 1) begin
@@ -234,38 +261,27 @@ module fruit_game (
                         else begin
                             height[slot] <= next_height[slot];
                             position_x[slot] <= next_x[slot];
-                            velocity[slot] <= velocity[slot] + 9'sd2;
+                            velocity[slot] <= velocity[slot] + (near_apex[slot] ? 9'sd1 : 9'sd2);
                         end
                     end
                 end
 
                 if (delay_frames != 0) delay_frames <= delay_frames - 1'b1;
-                else if (launch_wave) begin : spawn
-                    integer ordinal;
-                    reg [9:0] start_x;
-                    reg signed [5:0] start_vx;
-                    ordinal = 0;
-                    for (integer slot = 0; slot < 3; slot = slot + 1) begin
-                        if (!target_active[slot] && ordinal < int'(wave_size)) begin
-                            start_x = left_launch_x + 10'(36 * ordinal);
-                            if (random_bits[0]) start_x = 10'd639 - start_x;
-                            start_vx = launch_speed - 6'(ordinal);
-                            target_active[slot] <= 1;
-                            position_x[slot] <= $signed({1'b0,start_x,2'b0});
-                            vx[slot] <= random_bits[0] ? -start_vx : start_vx;
-                            height[slot] <= GROUND;
-                            velocity[slot] <= -9'sd64 - 9'(ordinal);
-                            bomb[slot] <= (round_mode == CLASSIC && launches == 4) ||
-                                          (arcade_bomb_wave && ordinal == 2);
-                            ordinal = ordinal + 1;
-                        end
-                    end
+                else if (!round_ends && wave_left == 0) begin
+                    wave_left <= wave_size;
+                    wave_has_bomb <= (round_mode == CLASSIC && launches == 4) || arcade_bomb_wave;
                     launches <= (round_mode == CLASSIC && launches == 4) || arcade_bomb_wave
                                 ? 3'd0 : launches + 1'b1;
-                    if (round_mode == ARCADE && !arcade_bomb_wave)
-                        large_arcade_wave <= !large_arcade_wave;
+                end else if (!round_ends && !(&target_active)) begin
+                    target_active[free_slot] <= 1;
+                    position_x[free_slot] <= $signed({1'b0,launch_x,2'b0});
+                    vx[free_slot] <= launch_left ? -launch_speed : launch_speed;
+                    height[free_slot] <= GROUND - $signed({8'b0,random_bits[5:3],2'b0});
+                    velocity[free_slot] <= launch_velocity;
+                    bomb[free_slot] <= wave_has_bomb && wave_left == 1;
+                    wave_left <= wave_left - 1'b1;
                     random_bits <= {random_bits[6:0], ^(random_bits & 8'hb8)};
-                    delay_frames <= round_mode == CLASSIC ? 6'd25 : round_mode == ARCADE ? 6'd29 : 6'd35;
+                    delay_frames <= wave_left == 1 ? group_gap : stagger;
                 end
 
                 if (round_mode == CLASSIC) misses_left <= lives_after;
@@ -309,6 +325,7 @@ module fruit_game (
                             cut_frames[5*destination +: 5] <= CUT_DURATION;
                             cut_award[2*destination +: 2] <= 2'd1;
                             cut_style[2*destination +: 2] <= 2'(slot);
+                            cut_vertical[destination] <= abs_dy <= abs_dx;
                         end
                     end
                 end
