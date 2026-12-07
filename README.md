@@ -2,7 +2,7 @@
 
 ## VGA 遊戲與上板測試
 
-下載 `main` 的完整專案，用 `hardware/ov7670-nexys-a7/build.tcl` 重新建置並燒錄。接上 VGA 螢幕，把 **SW2 撥到 ON** 看鏡像攝影機預覽，撥回 **OFF** 將水果和游標疊在同一張全螢幕影像上。步驟、接線與延遲驗收都在[上板教學](hardware/ov7670-nexys-a7/README.md)。
+下載 `main` 的完整專案，用 `hardware/ov7670-nexys-a7/build.tcl` 重新建置並燒錄。接上 VGA 螢幕，攝影機會以全螢幕鏡像顯示。用 **SW1、SW0** 選 Classic、Arcade 或 Zen，再按 **BTNC** 開局。步驟、接線與延遲驗收都在[上板教學](hardware/ov7670-nexys-a7/README.md)。
 
 ## Windows 快速開始：用 USB 看攝影機截圖
 

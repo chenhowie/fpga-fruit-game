@@ -5,7 +5,7 @@ module camera_vga (
     input wire [9:0] pixel_x,
     input wire [8:0] pixel_y,
     input wire [11:0] pixel_rgb,
-    input wire vga_clk, preview_mode, overlay_pixel,
+    input wire vga_clk, overlay_pixel,
     input wire [11:0] game_rgb,
     output wire [9:0] scan_x, scan_y,
     output wire frame_tick,
@@ -60,8 +60,7 @@ module camera_vga (
     wire [8:0] view_x = 9'd319 - x[9:1];
     wire [16:0] display_row = {9'b0, y[8:1]};
     wire [16:0] read_address = (display_row << 8) + (display_row << 6) + {8'b0, view_x};
-    wire draw_overlay = !preview_mode && overlay_pixel;
-    wire read_enable = active && showing_camera && !draw_overlay;
+    wire read_enable = active && showing_camera && !overlay_pixel;
     wire [11:0] rgb_a, rgb_b;
 
     camera_frame_ram buffer_a (
@@ -81,7 +80,7 @@ module camera_vga (
         published_sync <= {published_sync[0], published_bank};
         delayed_active <= active;
         delayed_game_rgb <= game_rgb;
-        delayed_overlay <= draw_overlay;
+        delayed_overlay <= overlay_pixel;
         vga_hsync <= !(x >= 656 && x < 752);
         vga_vsync <= !(y >= 490 && y < 492);
         if (x < 160) test_color <= 12'hF00;

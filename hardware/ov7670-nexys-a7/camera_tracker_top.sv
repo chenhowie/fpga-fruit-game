@@ -9,7 +9,7 @@ module camera_tracker_top (
     output wire [3:0] vga_r, vga_g, vga_b,
     output wire vga_hsync, vga_vsync,
     input wire start_button,
-    input wire [2:0] switches,
+    input wire [1:0] switches,
     output wire audio_pwm, audio_enable,
     input wire usb_uart_rx,
     output wire usb_uart_tx
@@ -113,15 +113,14 @@ module camera_tracker_top (
     wire [11:0] game_rgb;
     vga_pixel_clock display_clock (.clk100mhz(clk100mhz), .pixel_clk(pixel_clk));
 
-    (* ASYNC_REG = "TRUE" *) reg [3:0] controls_meta = 0, controls = 0;
-    reg last_button = 0, stable_button = 0, preview = 0;
+    (* ASYNC_REG = "TRUE" *) reg [2:0] controls_meta = 0, controls = 0;
+    reg last_button = 0, stable_button = 0;
     always @(posedge pixel_clk) begin
         controls_meta <= {start_button,switches};
         controls <= controls_meta;
         if (frame_tick) begin
-            last_button <= controls[3];
-            if (last_button == controls[3]) stable_button <= last_button;
-            preview <= controls[2];
+            last_button <= controls[2];
+            if (last_button == controls[2]) stable_button <= last_button;
         end
     end
 
@@ -138,24 +137,24 @@ module camera_tracker_top (
 
     wire playing, game_over, cursor_visible;
     wire [2:0] target_active, bomb;
-    wire [1:0] combo, difficulty, sound;
-    wire [5:0] remaining_time;
+    wire [1:0] mode, next_mode, lives, sound;
+    wire [6:0] remaining_time;
+    wire combo_bonus;
     wire [3:0] bomb_flash;
-    wire [2:0] time_bonus;
-    wire [49:0] cut_x;
-    wire [44:0] cut_y;
-    wire [24:0] cut_frames;
-    wire [9:0] cut_award, cut_style;
+    wire [59:0] cut_x;
+    wire [53:0] cut_y;
+    wire [29:0] cut_frames;
+    wire [11:0] cut_award, cut_style;
     wire [11:0] score, best;
     fruit_game game (
         .clk(pixel_clk), .frame_tick(frame_tick), .start_button(stable_button),
-        .difficulty_switch(controls[1:0]), .sample_valid(sample_valid),
+        .mode_switch(controls[1:0]), .sample_valid(sample_valid),
         .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
         .playing(playing), .game_over(game_over), .target_active(target_active),
         .bomb(bomb), .target_x(target_x), .target_y(target_y),
         .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
-        .remaining_time(remaining_time), .combo(combo), .difficulty(difficulty), .score(score),
-        .bomb_flash(bomb_flash), .time_bonus(time_bonus), .cut_x(cut_x), .cut_y(cut_y),
+        .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
+        .bomb_flash(bomb_flash), .combo_bonus(combo_bonus), .cut_x(cut_x), .cut_y(cut_y),
         .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style),
         .best(best), .sound(sound)
     );
@@ -163,15 +162,15 @@ module camera_tracker_top (
         .x(scan_x), .y(scan_y), .playing(playing), .game_over(game_over),
         .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible),
         .target_x(target_x), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
-        .remaining_time(remaining_time), .combo(combo), .difficulty(difficulty), .score(score),
-        .bomb_flash(bomb_flash), .time_bonus(time_bonus), .cut_x(cut_x), .cut_y(cut_y),
+        .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
+        .bomb_flash(bomb_flash), .combo_bonus(combo_bonus), .cut_x(cut_x), .cut_y(cut_y),
         .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style),
         .best(best), .color(game_rgb), .overlay_pixel(overlay_pixel)
     );
     camera_vga display (
         .cam_clk(cam_pclk), .cam_reset(reset_capture), .pixel_valid(pixel_valid),
         .frame_end(frame_end), .frame_ok(frame_ok), .pixel_x(pixel_x), .pixel_y(pixel_y),
-        .pixel_rgb(pixel_rgb), .vga_clk(pixel_clk), .preview_mode(preview),
+        .pixel_rgb(pixel_rgb), .vga_clk(pixel_clk),
         .overlay_pixel(overlay_pixel), .game_rgb(game_rgb),
         .scan_x(scan_x), .scan_y(scan_y), .frame_tick(frame_tick),
         .vga_rgb({vga_r, vga_g, vga_b}), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync)

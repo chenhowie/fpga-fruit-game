@@ -7,14 +7,14 @@ module game_display (
     input wire [26:0] target_y,
     input wire [9:0] cursor_x,
     input wire [8:0] cursor_y,
-    input wire [1:0] combo, difficulty,
-    input wire [5:0] remaining_time,
+    input wire [1:0] mode, next_mode, lives,
+    input wire [6:0] remaining_time,
+    input wire combo_bonus,
     input wire [3:0] bomb_flash,
-    input wire [2:0] time_bonus,
-    input wire [49:0] cut_x,
-    input wire [44:0] cut_y,
-    input wire [24:0] cut_frames,
-    input wire [9:0] cut_award, cut_style,
+    input wire [59:0] cut_x,
+    input wire [53:0] cut_y,
+    input wire [29:0] cut_frames,
+    input wire [11:0] cut_award, cut_style,
     input wire [11:0] score, best,
     output reg [11:0] color,
     output reg overlay_pixel
@@ -23,7 +23,19 @@ module game_display (
     localparam [87:0] BEST_LABEL  = "BEST       ";
     localparam [87:0] TIME_LABEL  = "TIME       ";
     localparam [87:0] COMBO_LABEL = "COMBO      ";
-    localparam [87:0] SPEED_LABEL = "LEVEL      ";
+    localparam [87:0] LEFT_LABEL = "LEFT       ";
+    localparam [55:0] CLASSIC_LABEL = "CLASSIC";
+    localparam [55:0] ARCADE_LABEL = "ARCADE ";
+    localparam [55:0] ZEN_LABEL = "ZEN    ";
+    localparam [31:0] NEXT_LABEL = "NEXT";
+
+    function automatic [55:0] mode_label(input [1:0] selection);
+        case (selection)
+            0: mode_label = CLASSIC_LABEL;
+            1: mode_label = ARCADE_LABEL;
+            default: mode_label = ZEN_LABEL;
+        endcase
+    endfunction
     localparam [87:0] OVER_LABEL  = " GAME OVER ";
     localparam [87:0] READY_LABEL = "SLICE FRUIT";
     localparam [87:0] START_LABEL = " PRESS BTN ";
@@ -43,6 +55,7 @@ module game_display (
             "A": glyph = 35'b01110_10001_10001_11111_10001_10001_10001;
             "B": glyph = 35'b11110_10001_10001_11110_10001_10001_11110;
             "C": glyph = 35'b01111_10000_10000_10000_10000_10000_01111;
+            "D": glyph = 35'b11110_10001_10001_10001_10001_10001_11110;
             "E": glyph = 35'b11111_10000_10000_11110_10000_10000_11111;
             "F": glyph = 35'b11111_10000_10000_11110_10000_10000_10000;
             "G": glyph = 35'b01111_10000_10000_10111_10001_10001_01111;
@@ -57,6 +70,8 @@ module game_display (
             "T": glyph = 35'b11111_00100_00100_00100_00100_00100_00100;
             "U": glyph = 35'b10001_10001_10001_10001_10001_10001_01110;
             "V": glyph = 35'b10001_10001_10001_10001_10001_01010_00100;
+            "X": glyph = 35'b10001_10001_01010_00100_01010_10001_10001;
+            "Z": glyph = 35'b11111_00001_00010_00100_01000_10000_11111;
             "+": glyph = 35'b00000_00100_00100_11111_00100_00100_00000;
             default: glyph = 0;
         endcase
@@ -102,9 +117,9 @@ module game_display (
             bomb[slot] ? (bomb_mark ? 12'hfab : diagonal > 29 ? 12'ha34 : 12'h323) :
             diagonal > 29 ? fruit_edge : fruit_fill(2'(slot));
     end
-    wire [4:0] split_visible, popup_visible;
-    wire [59:0] split_color;
-    for (genvar effect = 0; effect < 5; effect++) begin : cut_effect
+    wire [5:0] split_visible, popup_visible;
+    wire [71:0] split_color;
+    for (genvar effect = 0; effect < 6; effect++) begin : cut_effect
         wire [4:0] frames_left = cut_frames[5*effect +: 5];
         wire [4:0] age = 5'd18 - frames_left;
         wire [9:0] center_x = cut_x[10*effect +: 10];
@@ -137,11 +152,10 @@ module game_display (
 
     // HUD cells use 2x2 pixels per glyph dot, with eight dots per cell.
     wire [5:0] hud_cell = x[9:4];
-    wire [5:0] time_tens = remaining_time / 6'd10;
-    wire [5:0] time_units = remaining_time % 6'd10;
-    wire [9:0] timer_popup_x = x - 10'd384;
-    wire timer_popup = time_bonus != 0 && timer_popup_x < 16 && y >= 10 && y < 17;
-    wire [7:0] timer_popup_ch = timer_popup_x[3] ? digit({1'b0,time_bonus}) : "+";
+    wire [6:0] time_tens = remaining_time / 7'd10;
+    wire [6:0] time_units = remaining_time % 7'd10;
+    wire [55:0] current_label = mode_label(mode);
+    wire [55:0] next_label = mode_label(next_mode);
     reg [7:0] hud_ch;
     reg [7:0] panel_ch;
     // The two prompt lines start at x=232 and y=184/216.
@@ -158,21 +172,27 @@ module game_display (
             14: hud_ch = digit(best[11:8]);
             15: hud_ch = digit(best[7:4]);
             16: hud_ch = digit(best[3:0]);
-            18,19,20,21: hud_ch = TIME_LABEL[87-8*(hud_cell-18) -: 8];
-            22: hud_ch = digit(time_tens[3:0]);
-            23: hud_ch = digit(time_units[3:0]);
-            25,26,27,28,29: hud_ch = COMBO_LABEL[87-8*(hud_cell-25) -: 8];
-            30: hud_ch = digit({2'b0,combo});
-            32,33,34,35,36: hud_ch = SPEED_LABEL[87-8*(hud_cell-32) -: 8];
-            37: hud_ch = digit({2'b0,difficulty} + 4'd1);
+            18,19,20,21: hud_ch = mode == 0 ? LEFT_LABEL[87-8*(hud_cell-18) -: 8] :
+                                                             TIME_LABEL[87-8*(hud_cell-18) -: 8];
+            22: hud_ch = mode == 0 ? digit({2'b0,lives}) : digit(time_tens[3:0]);
+            23: if (mode != 0) hud_ch = digit(time_units[3:0]);
+            25,26,27,28,29: if (combo_bonus) hud_ch = COMBO_LABEL[87-8*(hud_cell-25) -: 8];
+            30: if (combo_bonus) hud_ch = "+";
+            31: if (combo_bonus) hud_ch = "2";
+            32,33,34,35,36,37,38: hud_ch = current_label[55-8*(hud_cell-32) -: 8];
             default: ;
         endcase
 
         panel_ch = " ";
-        if (panel_x < 176) begin
+        if (panel_x < 192) begin
             if (y >= 184 && y < 198)
-                panel_ch = game_over ? OVER_LABEL[87-8*panel_cell -: 8] : READY_LABEL[87-8*panel_cell -: 8];
-            else if (y >= 216 && y < 230) panel_ch = START_LABEL[87-8*panel_cell -: 8];
+                panel_ch = panel_cell < 11 ?
+                           (game_over ? OVER_LABEL[87-8*panel_cell -: 8] : READY_LABEL[87-8*panel_cell -: 8]) : " ";
+            else if (panel_cell < 11 && y >= 216 && y < 230) panel_ch = START_LABEL[87-8*panel_cell -: 8];
+            else if (game_over && y >= 232 && y < 246) begin
+                if (panel_cell < 4) panel_ch = NEXT_LABEL[31-8*panel_cell -: 8];
+                else if (panel_cell >= 5) panel_ch = next_label[55-8*(panel_cell-5) -: 8];
+            end
         end
 
         overlay_pixel = 0;
@@ -191,7 +211,7 @@ module game_display (
             if (text_pixel(panel_ch,panel_x[3:1],y[3:1] - 3'd4))
                 color = y < 200 && game_over ? 12'hf88 : 12'hfff;
         end
-        for (integer effect = 0; effect < 5; effect = effect + 1) begin
+        for (integer effect = 0; effect < 6; effect = effect + 1) begin
             if (split_visible[effect]) begin
                 overlay_pixel = 1;
                 color = split_color[12*effect +: 12];
@@ -204,10 +224,8 @@ module game_display (
         if (y < 30) begin
             overlay_pixel = 1;
             color = 12'h012;
-            if (time_bonus != 0 && x >= 288 && x < 400) color = 12'h153;
+            if (combo_bonus && x >= 400 && x < 512) color = 12'h153;
             if (y >= 8 && y < 22 && text_pixel(hud_ch,x[3:1],y[3:1] - 3'd4)) color = 12'hdef;
-            if (timer_popup && text_pixel(timer_popup_ch,timer_popup_x[2:0],3'(y - 10'd10)))
-                color = 12'h9f6;
         end
         if (flash_border) begin
             overlay_pixel = 1;

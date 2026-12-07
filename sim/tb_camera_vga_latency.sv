@@ -8,9 +8,8 @@ module tb_camera_vga_latency;
     reg [11:0] pixel = 0;
     reg [9:0] camera_x = 0;
     reg [8:0] camera_y = 0;
-    reg preview = 1;
     reg [3:0] bomb_flash = 0;
-    reg [24:0] effect_frames = 18;
+    reg [29:0] effect_frames = 18;
     wire overlay;
     wire [11:0] game_rgb;
     wire [9:0] x, y;
@@ -19,7 +18,7 @@ module tb_camera_vga_latency;
     camera_vga dut (
         .cam_clk(cam_clk), .cam_reset(reset), .pixel_valid(valid),
         .frame_end(frame_end), .frame_ok(1'b1), .pixel_x(camera_x), .pixel_y(camera_y),
-        .pixel_rgb(pixel), .vga_clk(vga_clk), .preview_mode(preview), .overlay_pixel(overlay),
+        .pixel_rgb(pixel), .vga_clk(vga_clk), .overlay_pixel(overlay),
         .game_rgb(game_rgb), .scan_x(x), .scan_y(y), .frame_tick(),
         .vga_rgb(rgb), .vga_hsync(), .vga_vsync()
     );
@@ -28,9 +27,9 @@ module tb_camera_vga_latency;
         .x(x), .y(y), .playing(1'b1), .game_over(1'b0),
         .target_active(3'b111), .bomb(3'b100), .cursor_visible(1'b1),
         .target_x({10'd520,10'd420,10'd320}), .target_y({9'd200,9'd200,9'd200}), .cursor_x(10'd100), .cursor_y(9'd100),
-        .remaining_time(6'd27), .bomb_flash(bomb_flash), .time_bonus(3'd2),
-        .cut_x(50'd220), .cut_y(45'd260), .cut_frames(effect_frames),
-        .cut_award(10'd2), .cut_style(10'd0), .combo(2'd0), .difficulty(2'd0), .score(12'd0), .best(12'd0),
+        .remaining_time(7'd27), .bomb_flash(bomb_flash), .combo_bonus(1'b1),
+        .cut_x(60'd220), .cut_y(54'd260), .cut_frames(effect_frames),
+        .cut_award(12'd2), .cut_style(12'd0), .mode(2'd1), .next_mode(2'd2), .lives(2'd3), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
     );
 
@@ -65,8 +64,8 @@ module tb_camera_vga_latency;
     initial begin
         repeat (4) @(negedge cam_clk);
         reset = 0;
-        send_pixel(0, 0, 12'h123);
-        send_pixel(638, 0, 12'habc);
+        send_pixel(0, 40, 12'h123);
+        send_pixel(638, 40, 12'habc);
         finish_frame();
 
         // The first frame completes well before VGA blanking. Acknowledgement
@@ -74,28 +73,28 @@ module tb_camera_vga_latency;
         at_position(12,480);
         if (dut.display_bank !== 1)
             $fatal(1,"VGA did not release the old buffer early in blanking");
-        send_pixel(0, 0, 12'h345);
+        send_pixel(0, 40, 12'h345);
         send_pixel(0, 300, 12'habc);
-        check_pixel(0, 0, 12'habc);
-        check_pixel(1, 0, 12'habc);
-        check_pixel(639, 0, 12'h123);
+        check_pixel(0, 40, 12'habc);
+        check_pixel(1, 40, 12'habc);
+        check_pixel(639, 40, 12'h123);
         finish_frame();
         if (dut.published_bank !== 0)
             $fatal(1,"The camera skipped a frame despite the bank being free before its first pixel");
 
         // If release comes after a frame has begun, skip the entire frame.
-        send_pixel(0, 0, 12'hbad);
+        send_pixel(0, 40, 12'hbad);
         at_position(12,480);
         if (dut.display_bank !== 0)
             $fatal(1,"VGA did not accept the second camera frame");
-        send_pixel(0, 0, 12'hdef);
+        send_pixel(0, 40, 12'hdef);
         finish_frame();
         if (dut.published_bank !== 0)
             $fatal(1,"An incomplete camera frame was published");
-        check_pixel(639, 0, 12'h345);
-        preview = 0;
         check_pixel(288, 8, 12'hdef); // Top-left pixel of TIME's T.
-        check_pixel(386, 12, 12'h9f6); // +2 timer bonus.
+        check_pixel(514, 8, 12'hdef); // ARCADE label.
+        check_pixel(400, 28, 12'h153); // Combo bonus highlight.
+        check_pixel(639, 40, 12'h345);
 
         check_pixel(100, 100, 12'hff0);
         check_pixel(320, 200, 12'hf83);

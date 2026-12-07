@@ -43,7 +43,6 @@ set_property -dict {PACKAGE_PIN B12 IOSTANDARD LVCMOS33} [get_ports {vga_vsync}]
 set_property -dict {PACKAGE_PIN N17 IOSTANDARD LVCMOS33} [get_ports {start_button}]
 set_property -dict {PACKAGE_PIN J15 IOSTANDARD LVCMOS33} [get_ports {switches[0]}]
 set_property -dict {PACKAGE_PIN L16 IOSTANDARD LVCMOS33} [get_ports {switches[1]}]
-set_property -dict {PACKAGE_PIN M13 IOSTANDARD LVCMOS33} [get_ports {switches[2]}]
 set_property -dict {PACKAGE_PIN A11 IOSTANDARD LVCMOS33} [get_ports {audio_pwm}]
 set_property -dict {PACKAGE_PIN D12 IOSTANDARD LVCMOS33} [get_ports {audio_enable}]
 
