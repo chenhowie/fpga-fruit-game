@@ -15,6 +15,7 @@ module tb_camera_vga_latency;
     reg playing = 1, game_over = 0, new_best = 0;
     reg [5:0] bonus_frames = 0;
     reg [4:0] intro_frames = 0;
+    reg [1:0] selected_mode = 1;
     reg [9:0] direct_x = 0, direct_y = 0;
     wire [2:0] camera_tint;
     wire overlay;
@@ -42,7 +43,7 @@ module tb_camera_vga_latency;
         .cut_vertical(8'b0), .trail_x({10'd0,10'd0,10'd30,10'd60}),
         .trail_y({9'd0,9'd0,9'd100,9'd100}), .trail_valid(4'b0011), .trail_energy(4'd13),
         .cut_x(popup_origins), .cut_y(72'd260), .cut_frames(effect_frames),
-        .cut_award(16'd2), .cut_style(16'd1), .mode(2'd1), .next_mode(2'd2), .lives(2'd3), .score(12'd0), .best(12'd0),
+        .cut_award(16'd2), .cut_style(16'd1), .mode(selected_mode), .next_mode(2'd2), .lives(2'd3), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
     );
 
@@ -148,10 +149,29 @@ module tb_camera_vga_latency;
         check_overlay(595, 220, 12'hffd); // Right-edge hit stays on-screen.
         effect_frames = 0;
         intro_frames = 20;
-        check_overlay(205,191,12'hbef); // Opening mode title.
+        check_overlay(221,191,12'hbef); // Opening mode title.
         intro_frames = 0;
         playing = 0; game_over = 1; new_best = 1;
         check_overlay(248,272,12'hfd3); // NEW BEST on result card.
+        game_over = 0;
+        // Measure painted glyph bounds rather than the padded strings.
+        for (integer mode_index = 0; mode_index < 3; mode_index++) begin
+            integer left_pixel, right_pixel;
+            selected_mode = 2'(mode_index);
+            left_pixel = 640;
+            right_pixel = -1;
+            for (integer row = 164; row < 206; row++) begin
+                for (integer column = 128; column < 512; column++) begin
+                    direct_x = 10'(column); direct_y = 10'(row); #1;
+                    if (overlay && game_rgb == 12'hbff) begin
+                        if (column < left_pixel) left_pixel = column;
+                        if (column > right_pixel) right_pixel = column;
+                    end
+                end
+            end
+            if (left_pixel >= right_pixel || left_pixel + right_pixel != 639)
+                $fatal(1,"Mode %d title is off-center: %d..%d", mode_index,left_pixel,right_pixel);
+        end
         $display("PASS VGA mirror, game overlay, blanking handoff and partial-frame rejection");
         $finish;
     end

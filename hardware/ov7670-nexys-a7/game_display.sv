@@ -44,6 +44,23 @@ module game_display (
         endcase
     endfunction
 
+    function automatic [9:0] centered_mode_left(
+        input [1:0] selection,
+        input [9:0] center,
+        input [3:0] scale
+    );
+        reg [5:0] glyph_width;
+        begin
+            // Six-dot cells with five painted columns in the final glyph.
+            case (selection)
+                0: glyph_width = 41;
+                1: glyph_width = 35;
+                default: glyph_width = 17;
+            endcase
+            centered_mode_left = center - ((10'(glyph_width) * 10'(scale)) >> 1);
+        end
+    endfunction
+
     function automatic [34:0] glyph(input [7:0] ch);
         case (ch)
             "0": glyph = 35'b01110_10001_10011_10101_11001_10001_01110;
@@ -273,6 +290,10 @@ module game_display (
     wire [79:0] time_text = {digit(time_tens[3:0]),digit(time_units[3:0]),64'h2020202020202020};
     wire [79:0] current_label = {mode_label(mode),24'h202020};
     wire [79:0] next_label = {mode_label(next_mode),24'h202020};
+    wire [9:0] title_left = centered_mode_left(mode,10'd320,4'd6);
+    wire [9:0] hud_mode_left = centered_mode_left(mode,10'd524,4'd2);
+    // NEXT occupies four 12-pixel cells plus one space before the mode name.
+    wire [9:0] next_mode_left = centered_mode_left(next_mode,10'd350,4'd2);
     wire [79:0] combo_text = {digit(combo_count >= 10 ? combo_count - 4'd10 : combo_count),"HIT COMBO"};
     wire [79:0] combo_decade = {"1",72'h202020202020202020};
     wire [6:0] penalty_tens = penalty_amount / 7'd10;
@@ -325,13 +346,13 @@ module game_display (
         if (intro_frames != 0 && playing && y >= 178 && y < 249) begin
             overlay_pixel = 1;
             color = (x[5:0] + y[5:0] + {intro_frames[3:0],2'b0}) < 12 ? 12'h174 : 12'h123;
-            if (label_pixel(x,y,10'd199,10'd191,current_label,4'd6)) color = 12'hbef;
+            if (label_pixel(x,y,title_left,10'd191,current_label,4'd6)) color = 12'hbef;
         end
         if (!playing && x >= 124 && x < 516 && y >= 112 && y < 358) begin
             overlay_pixel = 1;
             color = (x < 129 || x >= 511 || y < 117 || y >= 353) ? 12'h49b : 12'h123;
             if (!game_over) begin
-                if (label_pixel(x,y,10'd195,10'd164,current_label,4'd6) ||
+                if (label_pixel(x,y,title_left,10'd164,current_label,4'd6) ||
                     label_pixel(x,y,10'd230,10'd262,"PRESS BTNC",4'd3))
                     color = 12'hbff;
             end else begin
@@ -344,8 +365,8 @@ module game_display (
                     (record_frames != 0 && (({1'b0,x[3:0]} + {1'b0,y[3:0]} + {2'b0,record_frames[2:0]}) < 5) &&
                      y < 309 && (x < 159 || x > 480))))
                     color = 12'hfd3;
-                if (label_pixel(x,y,10'd224,10'd321,"NEXT      ",4'd2) ||
-                    label_pixel(x,y,10'd282,10'd321,next_label,4'd2)) color = 12'h9df;
+                if (label_pixel(x,y,next_mode_left - 10'd60,10'd321,"NEXT      ",4'd2) ||
+                    label_pixel(x,y,next_mode_left,10'd321,next_label,4'd2)) color = 12'h9df;
             end
         end
 
@@ -368,7 +389,7 @@ module game_display (
             if (y < 3 || y >= 52) color = x < 209 ? 12'h4af : x < 407 ? 12'hb5e : 12'h5d9;
             if (label_pixel(x,y,10'd16,10'd7,"SCORE     ",4'd2) ||
                 label_pixel(x,y,10'd232,10'd7,"BEST      ",4'd2) ||
-                label_pixel(x,y,10'd487,10'd7,current_label,4'd2)) color = 12'hbdf;
+                label_pixel(x,y,hud_mode_left,10'd7,current_label,4'd2)) color = 12'hbdf;
             if (label_pixel(x,y,10'd16,digit_top,score_text,score_flash > 6 ? 4'd4 : 4'd3))
                 color = score_flash != 0 ? 12'hff5 : 12'hfff;
             if (label_pixel(x,y,10'd232,10'd25,best_text,4'd3)) color = new_best ? 12'hff2 : 12'hfbd;
