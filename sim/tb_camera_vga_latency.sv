@@ -10,6 +10,7 @@ module tb_camera_vga_latency;
     reg [8:0] camera_y = 0;
     reg [3:0] bomb_flash = 0;
     reg [39:0] effect_frames = 24;
+    reg [55:0] effect_directions = 56'd64; // The fixture starts with a vertical cut.
     reg [79:0] popup_origins = 220;
     reg sample_graphics = 0, direct_graphics = 0;
     reg playing = 1, game_over = 0, new_best = 0;
@@ -41,7 +42,7 @@ module tb_camera_vga_latency;
         .remaining_time(7'd27), .bomb_flash(bomb_flash), .camera_tint(camera_tint), .combo_count(4'd3), .bonus_frames(bonus_frames),
         .intro_frames(intro_frames), .score_flash(5'd0), .new_best(new_best), .record_frames(6'd0),
         .bomb_x(10'd140), .bomb_y(9'd200), .penalty_frames(5'd0), .penalty_amount(7'd0),
-        .cut_vertical(8'b0), .trail_x({10'd0,10'd0,10'd30,10'd60}),
+        .cut_direction(effect_directions), .trail_x({10'd0,10'd0,10'd30,10'd60}),
         .trail_y({9'd0,9'd0,9'd100,9'd100}), .trail_valid(4'b0011), .trail_energy(4'd13),
         .cut_x(popup_origins), .cut_y(72'd260), .cut_frames(effect_frames),
         .cut_award(16'd2), .cut_style(16'd1), .mode(selected_mode),
@@ -87,6 +88,14 @@ module tb_camera_vga_latency;
         if (!overlay || game_rgb !== expected)
             $fatal(1,"Overlay (%0d,%0d): expected %h, got %h with enable %b",
                    column,row,expected,game_rgb,overlay);
+    endtask
+
+    task automatic check_cut(input [9:0] column, row, input expected_body, expected_flash);
+        direct_x = column; direct_y = row; #1;
+        if (graphics.split_visible[0] !== expected_body || graphics.slash_flash[0] !== expected_flash)
+            $fatal(1,"Cut angle %0d at (%0d,%0d): body=%b flash=%b, expected %b %b",
+                   effect_directions[6:0],column,row,graphics.split_visible[0],
+                   graphics.slash_flash[0],expected_body,expected_flash);
     endtask
 
     initial begin
@@ -149,6 +158,36 @@ module tb_camera_vga_latency;
         direct_x = 220; direct_y = 270; #1;
         if (overlay !== 0) $fatal(1,"The split fruit halves should move apart.");
         check_overlay(226, 270, 12'hffd);
+        effect_directions = 0; // Horizontal cut. The halves move up and down.
+        check_cut(228,270,0,0);
+        check_cut(228,263,1,0);
+        check_cut(212,277,1,0);
+        effect_directions = 56'd16; // Down-right diagonal. The center has fallen to (220,270).
+        check_cut(228,278,0,0);
+        check_cut(212,262,0,0);
+        check_cut(228,262,1,0);
+        check_cut(212,278,1,0);
+        check_overlay(225,264,12'hffd); // Angled cut face.
+        effect_directions = 56'd48; // Up-right diagonal.
+        check_cut(228,262,0,0);
+        check_cut(212,278,0,0);
+        check_cut(228,278,1,0);
+        check_cut(212,262,1,0);
+        effect_directions = 56'd8; // Shallow 1:2 cut.
+        check_cut(230,275,0,0);
+        check_cut(230,266,1,0);
+        check_cut(210,274,1,0);
+        effect_directions = 56'd104; // Steep negative 2:1 cut.
+        check_cut(225,260,0,0);
+        check_cut(230,280,1,0);
+        check_cut(210,260,1,0);
+        effect_frames = 22;
+        check_cut(208,284,0,1); // Flash stays on the swipe line through the original center.
+        check_cut(232,284,1,0); // Visible fruit here, but outside the flash.
+        effect_directions = 56'd16;
+        check_cut(244,284,0,1);
+        check_cut(244,236,0,0);
+        effect_directions = 56'd64;
         popup_origins = 0; effect_frames = 24;
         check_overlay(12, 220, 12'hffd); // Left-edge hit still shows the full popup.
         popup_origins = 639;

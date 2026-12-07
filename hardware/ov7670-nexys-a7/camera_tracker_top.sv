@@ -120,7 +120,7 @@ module camera_tracker_top (
     wire [39:0] trail_x;
     wire [35:0] trail_y;
     wire [3:0] trail_valid, trail_energy;
-    wire [7:0] cut_vertical;
+    wire [55:0] cut_direction;
     tracking_mailbox tracking (
         .src_clk(cam_pclk), .src_valid(result_valid), .src_present(hand_present && valid_frame),
         .src_x(screen_hand_x), .src_y(hand_y), .dst_clk(pixel_clk),
@@ -167,7 +167,7 @@ module camera_tracker_top (
         .bomb_flash(bomb_flash), .combo_bonus(), .combo_count(combo_count), .bonus_frames(bonus_frames),
         .intro_frames(intro_frames), .score_flash(score_flash), .new_best(new_best), .record_frames(record_frames),
         .bomb_x(bomb_x), .bomb_y(bomb_y), .penalty_frames(penalty_frames), .penalty_amount(penalty_amount), .cut_x(cut_x), .cut_y(cut_y),
-        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_vertical(cut_vertical),
+        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_direction(cut_direction),
         .trail_x(trail_x), .trail_y(trail_y), .trail_valid(trail_valid), .trail_energy(trail_energy),
         .best(best), .sound(sound)
     );
@@ -181,7 +181,7 @@ module camera_tracker_top (
         .bomb_flash(bomb_flash), .camera_tint(camera_tint), .combo_count(combo_count), .bonus_frames(bonus_frames),
         .intro_frames(intro_frames), .score_flash(score_flash), .new_best(new_best), .record_frames(record_frames),
         .bomb_x(bomb_x), .bomb_y(bomb_y), .penalty_frames(penalty_frames), .penalty_amount(penalty_amount), .cut_x(cut_x), .cut_y(cut_y),
-        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_vertical(cut_vertical),
+        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_direction(cut_direction),
         .trail_x(trail_x), .trail_y(trail_y), .trail_valid(trail_valid), .trail_energy(trail_energy),
         .best(best), .color(game_rgb), .overlay_pixel(overlay_pixel)
     );

@@ -101,6 +101,19 @@ module tb_fruit_game;
         game.drift_q2[0] = 0;
     endtask
 
+    task automatic check_swipe_angle(
+        input [9:0] from_x, to_x, input [8:0] from_y, to_y, input [6:0] direction
+    );
+        reg [2:0] effect;
+        set_targets(4'b0001,0);
+        effect = game.effect_head;
+        sample(0,0);
+        sample(1,from_x,from_y);
+        sample(1,to_x,to_y);
+        if (target_active[0] || game.cut_direction[7*effect +: 7] !== direction)
+            $fatal(1,"Hit effect angle expected %0d, got %0d",direction,game.cut_direction[7*effect +: 7]);
+    endtask
+
     initial begin
         mode_switch = 1; #1;
         if (playing || mode != 1) $fatal(1,"The idle screen must show the selected mode.");
@@ -257,7 +270,15 @@ module tb_fruit_game;
         if (lives != 2 || target_active[0]) $fatal(1,"A fallen fruit must count as a single miss.");
         step_frame();
         if (lives != 2) $fatal(1,"The fallen fruit was counted twice.");
-        $display("PASS mode lock, Classic misses and bombs, Arcade strokes, Zen, cherry edges and cut-before-miss");
+        check_swipe_angle(52,148,200,200,7'd0);
+        check_swipe_angle(100,100,152,248,7'd64);
+        check_swipe_angle(52,148,176,224,7'd8);
+        check_swipe_angle(148,52,224,176,7'd8);
+        check_swipe_angle(148,52,176,224,7'd40);
+        check_swipe_angle(76,124,152,248,7'd72);
+        check_swipe_angle(124,76,152,248,7'd104);
+        check_swipe_angle(52,148,184,216,7'd5);
+        $display("PASS modes, score, cherry edges, cut-before-miss and measured swipe angles");
         $finish;
     end
 

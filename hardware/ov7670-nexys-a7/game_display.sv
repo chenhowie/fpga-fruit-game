@@ -30,7 +30,7 @@ module game_display (
     input wire [71:0] cut_y,
     input wire [39:0] cut_frames,
     input wire [15:0] cut_award, cut_style,
-    input wire [7:0] cut_vertical,
+    input wire [55:0] cut_direction,
     input wire [11:0] score, best,
     output reg [11:0] color,
     output reg overlay_pixel
@@ -187,21 +187,18 @@ module game_display (
         wire [4:0] age = 5'd24 - frames_left;
         wire [9:0] center_x = cut_x[10*effect +: 10];
         wire [9:0] origin_y = {1'b0,cut_y[9*effect +: 9]};
-        wire [9:0] center_y = origin_y + {4'b0,age,1'b0};
-        wire [9:0] dx = x >= center_x ? x - center_x : center_x - x;
-        wire [9:0] dy = y >= center_y ? y - center_y : center_y - y;
-        // The two pieces separate across the cut, while both fall.
-        wire [9:0] separation = cut_vertical[effect] ? dy : dx;
-        wire [9:0] across = cut_vertical[effect] ? dx : dy;
-        wire [9:0] half_x = separation - {5'b0,age};
-        wire [10:0] diagonal = {1'b0,half_x} + {1'b0,across};
+        wire signed [10:0] rel_x = $signed({1'b0,x}) - $signed({1'b0,center_x});
+        wire signed [10:0] rel_y = $signed({1'b0,y}) - $signed({1'b0,origin_y});
+        wire [9:0] dx = rel_x[10] ? 10'(-rel_x) : rel_x[9:0];
+        wire [9:0] slash_y = rel_y[10] ? 10'(-rel_y) : rel_y[9:0];
         wire [1:0] kind = cut_style[2*effect +: 2];
-        wire [9:0] radius = {4'b0,body_radius(kind,1'b0)};
-        wire [10:0] diagonal_limit = {5'b0,body_diagonal(kind,1'b0)};
-        assign split_visible[effect] = frames_left > 6 && separation > {5'b0,age} &&
-                                        half_x <= radius && across <= radius && diagonal <= diagonal_limit;
-        assign split_color[12*effect +: 12] = half_x <= 2 ? 12'hffd :
-                                               fruit_fill(cut_style[2*effect +: 2]);
+        wire cut_edge;
+        fruit_cut_shape fragments (
+            .rel_x(rel_x), .rel_y(rel_y), .age(age), .frames_left(frames_left), .kind(kind),
+            .direction(cut_direction[7*effect +: 7]), .body(split_visible[effect]),
+            .cut_edge(cut_edge), .slash_flash(slash_flash[effect])
+        );
+        assign split_color[12*effect +: 12] = cut_edge ? 12'hffd : fruit_fill(kind);
 
         wire [9:0] burst_y = origin_y - {5'b0,age};
         wire [9:0] fall_y = origin_y + {4'b0,age,1'b0} + {5'b0,age};
@@ -213,12 +210,6 @@ module game_display (
         assign sparks[effect] = frames_left > 6 &&
                                 ((spray_dist <= 3 && rise_dist <= (age < 9 ? 3 : 1)) ||
                                  (inner_dist <= 2 && fall_dist <= 3));
-        wire [9:0] slash_y = y >= origin_y ? y - origin_y : origin_y - y;
-        wire [9:0] flash_length = 10'd24 + {4'b0,age,1'b0};
-        assign slash_flash[effect] = frames_left >= 22 &&
-                                     (cut_vertical[effect] ? slash_y <= 1 && dx <= flash_length :
-                                                             dx <= 1 && slash_y <= flash_length);
-
         wire [9:0] halo_radius = 10'd8 + {4'b0,age,1'b0};
         wire [10:0] halo_distance = {1'b0,dx} + {1'b0,slash_y};
         assign cut_ring[effect] = frames_left > 15 &&
@@ -446,4 +437,54 @@ module game_display (
             color = cursor_core ? 12'hfff : cursor_dot ? 12'h6ff : 12'h159;
         end
     end
+endmodule
+
+module fruit_cut_shape (
+    input wire signed [10:0] rel_x, rel_y,
+    input wire [4:0] age, frames_left,
+    input wire [1:0] kind,
+    input wire [6:0] direction,
+    output wire body, cut_edge, slash_flash
+);
+    import fruit_rules::*;
+    wire major_y = direction[6];
+    wire negative_slope = direction[5];
+    wire [4:0] slope = direction[4:0];
+    wire signed [10:0] origin_major = major_y ? rel_y : rel_x;
+    wire signed [10:0] origin_minor = major_y ? rel_x : rel_y;
+    wire signed [16:0] slope_term = $signed({1'b0,slope}) * origin_major;
+    wire signed [16:0] signed_slope_term = negative_slope ? -slope_term : slope_term;
+    // Signed minor-axis distance in Q4 from the line minor = slope * major.
+    wire signed [16:0] flash_plane = ($signed({{6{origin_minor[10]}},origin_minor}) <<< 4)
+                                    - signed_slope_term;
+    wire [16:0] flash_distance = flash_plane[16] ? -flash_plane : flash_plane;
+    wire [10:0] flash_along = origin_major[10] ? -origin_major : origin_major;
+    assign slash_flash = frames_left >= 22 && flash_distance <= 17'd16 &&
+                         flash_along <= 11'd24 + {5'b0,age,1'b0};
+
+    wire [9:0] drift_q4 = age * slope;
+    wire [5:0] drift = 6'((drift_q4 + 10'd8) >> 4);
+    wire signed [11:0] fall = $signed({6'b0,age,1'b0});
+    wire signed [11:0] major = $signed({origin_major[10],origin_major}) - (major_y ? fall : 12'sd0);
+    wire signed [11:0] minor = $signed({origin_minor[10],origin_minor}) - (major_y ? 12'sd0 : fall);
+    wire signed [16:0] tilted_fall = $signed({6'b0,drift_q4,1'b0});
+    wire signed [16:0] plane = flash_plane + (major_y ? (negative_slope ? -tilted_fall : tilted_fall) :
+                                                      -$signed({7'b0,age,5'b0}));
+    wire [16:0] distance = plane[16] ? -plane : plane;
+    wire [10:0] side_offset = {2'b0,age,4'b0} + slope * drift;
+
+    // Sample the original octagon after undoing each half's outward movement.
+    // The major and minor offsets point along the cut's normal.
+    wire signed [11:0] major_offset = $signed({6'b0,drift});
+    wire signed [11:0] minor_offset = $signed({7'b0,age});
+    wire signed [11:0] half_major = major + ((plane[16] ^ negative_slope) ? -major_offset : major_offset);
+    wire signed [11:0] half_minor = minor + (plane[16] ? minor_offset : -minor_offset);
+    wire [11:0] major_dist = half_major[11] ? -half_major : half_major;
+    wire [11:0] minor_dist = half_minor[11] ? -half_minor : half_minor;
+    wire [12:0] diagonal_dist = {1'b0,major_dist} + {1'b0,minor_dist};
+    wire [11:0] radius = {6'b0,body_radius(kind,1'b0)};
+    wire [12:0] diagonal_limit = {7'b0,body_diagonal(kind,1'b0)};
+    assign body = frames_left > 6 && distance > {6'b0,side_offset} &&
+                  major_dist <= radius && minor_dist <= radius && diagonal_dist <= diagonal_limit;
+    assign cut_edge = distance <= {6'b0,side_offset} + 17'd32;
 endmodule

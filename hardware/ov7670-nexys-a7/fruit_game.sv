@@ -33,7 +33,7 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     output reg [71:0] cut_y = 0,
     output reg [39:0] cut_frames = 0,
     output reg [15:0] cut_award = 0, cut_style = 0,
-    output reg [7:0] cut_vertical = 0,
+    output reg [55:0] cut_direction = 0,
     output reg [11:0] score = 0,
     output wire [11:0] best,
     output reg [1:0] sound = 0
@@ -77,6 +77,25 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     wire swipe = !pause_round && pending_sample && pending_present && !pending_loss &&
                  cursor_visible && idle_frames < 6 && speed >= 13'd8;
     wire [3:0] sliced, expired;
+
+    // Store the slope of the hit segment, rounded to sixteenths of its major axis.
+    function automatic [4:0] slope_q4(input [11:0] minor, input [11:0] major);
+        reg [16:0] remainder, divisor;
+        begin
+            slope_q4 = 0;
+            remainder = {1'b0,minor,4'b0} + {6'b0,major[11:1]};
+            for (integer bit_index = 4; bit_index >= 0; bit_index--) begin
+                divisor = {5'b0,major} << bit_index;
+                if (major != 0 && remainder >= divisor) begin
+                    remainder = remainder - divisor;
+                    slope_q4[bit_index] = 1;
+                end
+            end
+        end
+    endfunction
+    wire cut_major_y = abs_dy > abs_dx;
+    wire [4:0] swipe_slope = slope_q4(cut_major_y ? abs_dx : abs_dy,cut_major_y ? abs_dy : abs_dx);
+    wire [6:0] swipe_direction = {cut_major_y,swipe_slope != 0 && (dx[11] ^ dy[11]),swipe_slope};
 
     for (genvar slot = 0; slot < 4; slot++) begin : target
         wire [9:0] x = target_x[10*slot +: 10];
@@ -378,7 +397,7 @@ module fruit_game #(parameter [31:0] SIM_SEED = 0) (
                             cut_frames[5*destination +: 5] <= CUT_DURATION;
                             cut_award[2*destination +: 2] <= cherries[slot] ? 2'd3 : 2'd1;
                             cut_style[2*destination +: 2] <= fruit_type[2*slot +: 2];
-                            cut_vertical[destination] <= abs_dy <= abs_dx;
+                            cut_direction[7*destination +: 7] <= swipe_direction;
                         end
                     end
                 end
