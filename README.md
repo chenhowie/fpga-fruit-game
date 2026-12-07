@@ -1,5 +1,24 @@
 # FPGA 體感切水果：紅色手套追蹤
 
+## Windows 快速開始：用 USB 看攝影機截圖
+
+1. 在 GitHub 點 **Code → Download ZIP**，把整份專案解壓縮到 `C:\fpga`。GitHub ZIP 預設解出 `fpga-fruit-game-main` 資料夾。如果你的資料夾名稱或位置不同，改下面兩處路徑。
+2. 在 **Vivado 下方的 Tcl Console** 貼上：
+
+   ```tcl
+   source {C:/fpga/fpga-fruit-game-main/hardware/ov7670-nexys-a7/build.tcl}
+   ```
+
+3. 建置完成後，把 USB 線接到板子的 **USB PROG**，在 **Hardware Manager → Open Target → Auto Connect → Program Device** 選 Tcl Console 印出的 `camera_tracker_top.bit` 並燒錄。等板上 **LD1** 亮。
+4. 在 Windows **裝置管理員 → 連接埠（COM 和 LPT）**查板子的 COM 編號。開啟 **PowerShell**，貼上下列兩行，把 `COM5` 換成你的編號：
+
+   ```powershell
+   cd C:\fpga\fpga-fruit-game-main\hardware\ov7670-nexys-a7
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\take_snapshot.ps1 -Port COM5
+   ```
+
+PowerShell 會儲存並開啟 `ov7670-snapshot.bmp`，每執行一次會抓一張 160×120 彩色截圖。這個流程只需要攝影機和 USB PROG 線。接線、排查和 VGA 遊戲操作見[完整上板教學](hardware/ov7670-nexys-a7/README.md)。
+
 這一版可以用 testbench 餵 RGB444 像素，驗證紅色遮罩和手套座標。板上整合時，把攝影機解碼後的像素接到追蹤器，再把座標送給 VGA 游標及遊戲邏輯。
 
 ```text
