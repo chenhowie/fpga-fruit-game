@@ -76,16 +76,16 @@ module tb_hand_menu;
         keep_hand(32,320);
         if (targets == 0) $fatal(1,"Need airborne fruit to verify freeze.");
         held_x = target_x; held_y = target_y; held_seconds = remaining;
-        held_ticks = round.second_frames; held_spawn = round.delay_frames;
+        held_ticks = round.second_frames; held_spawn = round.spawner.wait_frames;
         frame(1,0,320);
         repeat (70) frame(0,0,320);
         if (!paused || !hold || target_x != held_x || target_y != held_y ||
-            remaining != held_seconds || round.second_frames != held_ticks || round.delay_frames != held_spawn)
+            remaining != held_seconds || round.second_frames != held_ticks || round.spawner.wait_frames != held_spawn)
             $fatal(1,"Fruit, countdown, and spawn delay must all freeze immediately.");
         keep_hand(12,520);
         if (paused || hold || target_x != held_x) $fatal(1,"Pause should clear before motion resumes.");
         keep_hand(1,520);
-        if (target_x == held_x || score != 0) $fatal(1,"Resume should move fruit without bridging a cut.");
+        if ((target_x == held_x && target_y == held_y) || score != 0) $fatal(1,"Resume should move fruit without bridging a cut.");
 
         // If the camera stops sending results, the watchdog must also pause.
         repeat (6) frame(0,0,520);

@@ -135,6 +135,9 @@ module tb_camera_vga_latency;
         check_pixel(625, 300, 12'habc);
 
         direct_graphics = 1;
+        check_overlay(228,200,12'hf35); // Cherry is visible 22 pixels from its center.
+        direct_x = 227; direct_y = 200; #1;
+        if (overlay) $fatal(1,"Cherry drawing exceeded the new body radius.");
         bonus_frames = 39;
         check_overlay(153,69,12'hffd); // Top of the large Combo digit.
         direct_x = 320; direct_y = 112; #1;

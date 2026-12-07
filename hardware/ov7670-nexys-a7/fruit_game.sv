@@ -1,5 +1,5 @@
 `timescale 1ns/1ps
-module fruit_game (
+module fruit_game #(parameter [31:0] SIM_SEED = 0) (
     input wire clk, frame_tick, start_button, pause_round,
     input wire [1:0] mode_switch,
     input wire sample_valid, sample_present,
@@ -38,10 +38,8 @@ module fruit_game (
     output wire [11:0] best,
     output reg [1:0] sound = 0
 );
-    localparam signed [12:0] GROUND = 13'sd1920;
-    localparam signed [12:0] RIGHT_EDGE = 13'sd2560;
+    import fruit_rules::*;
     localparam [4:0] CUT_DURATION = 24;
-    localparam [1:0] CLASSIC = 0, ARCADE = 1, ZEN = 2;
     reg [1:0] round_mode = CLASSIC, misses_left = 3;
     wire [1:0] selected_mode = mode_switch[1] ? ZEN : mode_switch;
     assign mode = (playing || game_over) ? round_mode : selected_mode;
@@ -58,20 +56,14 @@ module fruit_game (
     reg signed [11:0] stroke_dx = 0, stroke_dy = 0;
 
     reg [2:0] effect_head = 0;
-    reg signed [12:0] position_x [0:3];
-    reg signed [5:0] vx [0:3];
-    reg signed [12:0] height [0:3];
-    reg signed [8:0] velocity [0:3];
-    wire signed [12:0] next_height [0:3], next_x [0:3];
+    reg [9:0] position_x [0:3], apex_x [0:3];
+    reg [8:0] height [0:3];
+    reg [6:0] age [0:3];
+    reg [2:0] profile [0:3];
+    reg signed [4:0] drift_q2 [0:3];
+    wire [8:0] next_height [0:3];
+    wire signed [11:0] next_x [0:3];
 
-    reg [5:0] delay_frames = 0;
-    reg [2:0] launches = 0;
-    reg [2:0] wave_left = 0, wave_index = 0;
-    reg [9:0] wave_origin = 0;
-    reg wave_from_right = 0;
-    reg signed [5:0] wave_speed = 0;
-    reg wave_has_bomb = 0;
-    reg [7:0] random_bits = 8'hA7;
     reg previous_button = 0;
     reg pending_sample = 0, pending_present = 0, pending_loss = 0;
     reg [9:0] pending_x = 0;
@@ -89,23 +81,27 @@ module fruit_game (
     for (genvar slot = 0; slot < 4; slot++) begin : target
         wire [9:0] x = target_x[10*slot +: 10];
         wire [8:0] y = target_y[9*slot +: 9];
-        assign target_x[10*slot +: 10] = target_active[slot] ? position_x[slot][11:2] : 10'd0;
-        assign next_x[slot] = position_x[slot] + {{7{vx[slot][5]}},vx[slot]};
-        assign next_height[slot] = height[slot] + {{4{velocity[slot][8]}},velocity[slot]};
-        assign target_y[9*slot +: 9] = !target_active[slot] || height[slot] < 0
-                                      ? 9'd0 : height[slot][10:2];
-        assign expired[slot] = target_active[slot] &&
-                               ((velocity[slot] > 0 && next_height[slot] >= GROUND) ||
-                                 next_x[slot] < 0 || next_x[slot] >= RIGHT_EDGE);
-
         wire [1:0] kind = fruit_type[slot*2 +: 2];
-        wire signed [10:0] radius = bomb[slot] ? 11'sd22 : kind == 0 ? 11'sd14 :
-                                    kind == 1 ? 11'sd22 : 11'sd30;
-        wire signed [12:0] diagonal = kind == 0 ? 13'sd22 : kind == 1 ? 13'sd34 : 13'sd46;
+        wire falling;
+        fruit_arc trajectory (
+            .profile(profile[slot]), .age(age[slot] + 7'd1),
+            .apex_x(apex_x[slot]), .drift_q2(drift_q2[slot]),
+            .x(next_x[slot]), .y(next_height[slot]), .falling(falling)
+        );
+
+        assign target_x[10*slot +: 10] = target_active[slot] ? position_x[slot] : 10'd0;
+        assign target_y[9*slot +: 9] = target_active[slot] ? height[slot] : 9'd0;
+        wire [9:0] exit_y = 10'd480 + {4'b0,body_radius(kind,bomb[slot])};
+        assign expired[slot] = target_active[slot] &&
+                               ((falling && {1'b0,next_height[slot]} >= exit_y) ||
+                                 next_x[slot] < 0 || next_x[slot] >= 12'sd640);
+
+        wire signed [10:0] radius = $signed({5'b0,hit_radius(kind,bomb[slot])});
+        wire signed [12:0] diagonal = $signed({7'b0,hit_diagonal(kind)});
         wire [11:0] long_axis = abs_dx >= abs_dy ? abs_dx : abs_dy;
         wire [11:0] short_axis = abs_dx >= abs_dy ? abs_dy : abs_dx;
         wire [25:0] reach = bomb[slot] ? speed * 26'd44 :
-                            kind == 0 ? long_axis * 26'd28 + short_axis * 26'd16 :
+                            kind == 0 ? long_axis * 26'd52 + short_axis * 26'd32 :
                             kind == 1 ? long_axis * 26'd44 + short_axis * 26'd24 :
                                         long_axis * 26'd60 + short_axis * 26'd32;
         wire signed [10:0] left_edge = $signed({1'b0,x}) - radius;
@@ -223,17 +219,25 @@ module fruit_game (
         end
     end
 
-    wire arcade_bomb_wave = round_mode == ARCADE && launches == 2;
-    wire [2:0] wave_size = random_bits[1:0] == 0 ? 3'd2 :
-                           random_bits[1:0] == 3 ? 3'd4 : 3'd3;
+    wire start_round = !playing && start_button && !previous_button;
     wire [1:0] free_slot = !target_active[0] ? 2'd0 : !target_active[1] ? 2'd1 :
                            !target_active[2] ? 2'd2 : 2'd3;
-    // Common heading and speed preserve spacing as the batch drifts across.
-    wire [9:0] lane_x = wave_origin + 10'(124 * wave_index) + {7'b0,random_bits[2:0]};
-    wire [9:0] launch_x = wave_from_right ? 10'd639 - lane_x : lane_x;
-    wire signed [8:0] launch_velocity = -9'sd64 - $signed({5'b0,random_bits[6:3]});
-    wire [5:0] stagger = 6'd5 + {5'b0,random_bits[7]};
-    wire [5:0] group_gap = (round_mode == ARCADE ? 6'd18 : 6'd25) + {2'b0,random_bits[3:0]};
+    wire launch_valid, launch_bomb;
+    wire [9:0] launch_apex_x;
+    wire [2:0] launch_profile;
+    wire signed [4:0] launch_drift_q2;
+    wire [1:0] launch_kind;
+    wire signed [10:0] start_offset_q2 =
+        -$signed({1'b0,flight_steps(launch_profile)}) * launch_drift_q2;
+    wire [9:0] launch_x = launch_apex_x + 10'(start_offset_q2 >>> 2);
+
+    fruit_spawner #(.SIM_SEED(SIM_SEED)) spawner (
+        .clk(clk), .frame_tick(frame_tick), .start_round(start_round), .playing(playing),
+        .paused(pause_round), .end_round(playing && round_ends), .mode(round_mode),
+        .free_slots(3'd4 - count_targets(target_active)), .launch_valid(launch_valid),
+        .launch_apex_x(launch_apex_x), .launch_profile(launch_profile),
+        .launch_drift_q2(launch_drift_q2), .launch_kind(launch_kind), .launch_bomb(launch_bomb)
+    );
 
     always @(posedge clk) begin
         // Audio events are one clock wide, even on adjacent video frames.
@@ -272,7 +276,7 @@ module fruit_game (
             end else if (idle_frames == 5'd20) begin
                 cursor_visible <= 0;
             end else idle_frames <= idle_frames + 1'b1;
-            if (!playing && start_button && !previous_button) begin
+            if (start_round) begin
                 playing <= 1;
                 game_over <= 0;
                 target_active <= 0;
@@ -296,12 +300,8 @@ module fruit_game (
                 stroke_fruit <= 0;
                 stroke_points <= 0;
                 stroke_bombs <= 0;
-                launches <= 0;
-                wave_left <= 0;
-                wave_has_bomb <= 0;
                 trail_valid <= 0;
                 trail_energy <= 0;
-                delay_frames <= 20;
             end else if (playing) begin
                 if (!pause_round) begin
                     for (integer slot = 0; slot < 4; slot = slot + 1) begin
@@ -309,36 +309,22 @@ module fruit_game (
                             if (sliced[slot] || expired[slot]) target_active[slot] <= 0;
                             else begin
                                 height[slot] <= next_height[slot];
-                                position_x[slot] <= next_x[slot];
-                                velocity[slot] <= velocity[slot] + 9'sd3;
+                                position_x[slot] <= next_x[slot][9:0];
+                                age[slot] <= age[slot] + 1'b1;
                             end
                         end
                     end
 
-                    if (delay_frames != 0) delay_frames <= delay_frames - 1'b1;
-                    else if (!round_ends && wave_left == 0 && target_active == 0) begin
-                        wave_left <= wave_size;
-                        wave_index <= 0;
-                        wave_has_bomb <= arcade_bomb_wave;
-                        wave_origin <= 10'd54 + {7'b0,random_bits[6:4]};
-                        wave_from_right <= random_bits[7];
-                        wave_speed <= 6'sd6 + {3'b0,random_bits[5:3]};
-                        if (round_mode == ARCADE) launches <= arcade_bomb_wave ? 3'd0 : launches + 1'b1;
-                    end else if (!round_ends && wave_left != 0 && !(&target_active)) begin
+                    if (launch_valid) begin
                         target_active[free_slot] <= 1;
-                        position_x[free_slot] <= $signed({1'b0,launch_x,2'b0});
-                        vx[free_slot] <= wave_from_right ? -wave_speed : wave_speed;
-                        height[free_slot] <= GROUND - $signed({8'b0,random_bits[5:3],2'b0});
-                        velocity[free_slot] <= launch_velocity;
-                        fruit_type[2*free_slot +: 2] <= random_bits[3:2] == 0 ? 2'd0 :
-                                                      random_bits[3:2] == 3 ? 2'd2 : 2'd1;
-                        bomb[free_slot] <= (round_mode == CLASSIC && launches == 4) ||
-                                           (wave_has_bomb && wave_left == 1);
-                        if (round_mode == CLASSIC) launches <= launches == 4 ? 3'd0 : launches + 1'b1;
-                        wave_left <= wave_left - 1'b1;
-                        wave_index <= wave_index + 1'b1;
-                        random_bits <= {random_bits[6:0], ^(random_bits & 8'hb8)};
-                        delay_frames <= wave_left == 1 ? group_gap : stagger;
+                        position_x[free_slot] <= launch_x;
+                        height[free_slot] <= LAUNCH_Y;
+                        apex_x[free_slot] <= launch_apex_x;
+                        age[free_slot] <= 0;
+                        profile[free_slot] <= launch_profile;
+                        drift_q2[free_slot] <= launch_drift_q2;
+                        fruit_type[2*free_slot +: 2] <= launch_kind;
+                        bomb[free_slot] <= launch_bomb;
                     end
 
                     if (round_mode == CLASSIC) misses_left <= lives_after;

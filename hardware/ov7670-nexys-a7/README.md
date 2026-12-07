@@ -73,17 +73,21 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
 
 | 選單位置 | 玩法 | 回合與出果規則 |
 |---|---|---|
-| 左 | Classic | 漏接三顆或切到炸彈就結束。成批拋出，每五個目標有一顆炸彈。HUD 的 LEFT 顯示剩餘漏接機會。 |
-| 中 | Arcade | 60 秒，漏接無罰。每波有 2–4 個目標，每第三波包含一顆炸彈。切到炸彈每顆扣 8 分。 |
-| 右 | Zen | 90 秒，漏接無罰。每波隨機出 2–4 顆水果。 |
+| 左 | Classic | 漏接三顆或切到炸彈就結束。每次隨機以 4–6 顆為門檻，達到後下一組安排炸彈。HUD 的 LEFT 顯示剩餘漏接機會。 |
+| 中 | Arcade | 60 秒，漏接無罰，連切與散拋較常出現。每第三組包含一顆炸彈，切到炸彈每顆扣 8 分。 |
+| 右 | Zen | 90 秒，漏接無罰。單顆和接力雙顆較常出現，只有水果。 |
 
 ### 出果與刀光
 
-每波有 2–4 個目標，間隔 6–7 幀依序發射，同批起點至少相隔 80 像素。整批從同側往畫面內拋，
-水平速度約為每幀 1.5–3.25 像素。各顆的上拋速度會變，轉過最高點時保持水平移動。
+一般組合會抽單顆、接力雙顆、橫向或斜向三連切，或四顆散拋。每顆有自己的起點和速度，
+空中最多四個目標。上一組仍有水果時，只要下一組放得下就會接著發射。炸彈組等畫面清空再出，
+水果和炸彈走左右分離的路線。
 
-紅色櫻桃、橘色柳橙、綠色西瓜的半寬分別是 14、22、30 像素。切擊判定使用各自的
-八角形輪廓，飛濺和分裂沿用水果配色。炸彈維持原尺寸。
+水果起飛速度倍率為 0.7，頂點附近降到 0.4，再逐步加速落下。各顆約 0.70–0.89 秒到頂，
+最高的水果中心到 y=96，等於從畫面底部往上 80%。果身完全掉出下緣時才算漏接。
+
+紅色櫻桃的果身約 44 像素寬，切擊半寬為 26 像素。柳橙和西瓜的半寬分別是 22、30 像素。
+切擊沿相鄰兩筆有效手套座標之間的線段判定。
 
 發光圓點直接跟隨攝影機追蹤到的手套座標，刀光和切擊也沿同一條路徑。手套離開畫面時會清除游標和刀光。
 
@@ -123,6 +127,8 @@ VGA 在垂直空白期間釋放舊緩衝區。
 | 紅手套從左移到右 | 鏡像中的手套與發光圓點一起移動，LD1 亮 |
 | 把紅手套的發光圓點停在任一玩法卡片 | 進度條填滿後固定所選玩法，顯示 3、2、1 後開局 |
 | 在開局倒數或遊戲中移開紅手套，再移回 | 顯示 PAUSED，倒數、回合時間和水果動作停住，手套回來後從原處繼續 |
+| 觀察 Arcade 連續出果 | 單顆、接力、三連切和散拋交替出現，最高的水果飛到離上緣約 96 像素 |
+| 用刀光掃過櫻桃邊緣 | 可見果身寬約 44 像素，有少量擦邊容錯 |
 | Arcade 用一刀與三刀各切三顆同類水果 | 一刀三顆比三刀多得 2 分 |
 | Classic 漏接三顆或切到炸彈 | 回合結束並更新 Classic 的 BEST |
 | Arcade 60 秒及 Zen 90 秒 | 倒數後結算，兩個模式的 BEST 分開保存 |
@@ -162,16 +168,17 @@ red_min 為 8，red_delta 為 3。遊戲版另外啟用高飽和紅色篩選，
 在整份專案根目錄，用 Bash 和 Icarus Verilog 執行下列指令。
 
 ```bash
-iverilog -g2012 -Wall -s tb_fruit_game -o /tmp/fruit_game.vvp \
-  hardware/ov7670-nexys-a7/fruit_game.sv sim/tb_fruit_game.sv
-vvp /tmp/fruit_game.vvp
-
-iverilog -g2012 -Wall -s tb_hand_menu -o /tmp/hand_menu.vvp \
-  hardware/ov7670-nexys-a7/{hand_menu,fruit_game}.sv sim/tb_hand_menu.sv
-vvp /tmp/hand_menu.vvp
+fpga=hardware/ov7670-nexys-a7
+game_sources=("$fpga"/{fruit_rules,fruit_arc,fruit_spawner,fruit_game}.sv)
+for suite in tb_fruit_game tb_fruit_system tb_hand_menu; do
+  iverilog -g2012 -Wall -s "$suite" -o "/tmp/$suite.vvp" \
+    "${game_sources[@]}" "$fpga/hand_menu.sv" "sim/$suite.sv" &&
+  vvp "/tmp/$suite.vvp" || break
+done
 ```
 
-測試涵蓋三種模式、果群發射、同刀 Combo、分開保存的 BEST、炸彈和漏接，以及手套停留選取、倒數、失去追蹤時暫停、自動續玩和結算後返回選單。
+測試涵蓋六條軌跡、各模式 150 組排程、櫻桃切擊邊緣、30 fps 橫向與斜向三連切、炸彈、漏接和手套暫停。
+若要重算軌跡表，可執行 `python "$fpga/generate_fruit_arc.py" > "$fpga/fruit_arc.sv"`。
 硬體建置和時序以 Vivado 的報告為準。
 
 腳位依 Digilent Nexys-A7-100T-Master.xdc，初始化的 VGA/RGB565 設定參考 Linux OV7670 驅動。

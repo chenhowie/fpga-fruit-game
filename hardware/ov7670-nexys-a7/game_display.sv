@@ -35,6 +35,7 @@ module game_display (
     output reg [11:0] color,
     output reg overlay_pixel
 );
+    import fruit_rules::*;
     localparam [55:0] CLASSIC_LABEL = "CLASSIC";
     localparam [55:0] ARCADE_LABEL = "ARCADE ";
     localparam [55:0] ZEN_LABEL = "ZEN    ";
@@ -163,8 +164,8 @@ module game_display (
         wire [9:0] dy = y >= center_y ? y - center_y : center_y - y;
         wire [10:0] diagonal = {1'b0,dx} + {1'b0,dy};
         wire [1:0] kind = fruit_type[2*slot +: 2];
-        wire [9:0] radius = bomb[slot] || kind == 1 ? 10'd22 : kind == 0 ? 10'd14 : 10'd30;
-        wire [10:0] diagonal_limit = bomb[slot] || kind == 1 ? 11'd34 : kind == 0 ? 11'd22 : 11'd46;
+        wire [9:0] radius = {4'b0,body_radius(kind,bomb[slot])};
+        wire [10:0] diagonal_limit = {5'b0,body_diagonal(kind,bomb[slot])};
         wire body = dx <= radius && dy <= radius && diagonal <= diagonal_limit;
         wire stem = dx <= 3 && y < center_y && dy >= radius - 10'd2 && dy <= radius + 10'd4;
         wire bomb_mark = (dx <= 10 && dy <= 2) || (dx <= 2 && dy <= 10);
@@ -195,8 +196,8 @@ module game_display (
         wire [9:0] half_x = separation - {5'b0,age};
         wire [10:0] diagonal = {1'b0,half_x} + {1'b0,across};
         wire [1:0] kind = cut_style[2*effect +: 2];
-        wire [9:0] radius = kind == 0 ? 10'd14 : kind == 1 ? 10'd22 : 10'd30;
-        wire [10:0] diagonal_limit = kind == 0 ? 11'd22 : kind == 1 ? 11'd34 : 11'd46;
+        wire [9:0] radius = {4'b0,body_radius(kind,1'b0)};
+        wire [10:0] diagonal_limit = {5'b0,body_diagonal(kind,1'b0)};
         assign split_visible[effect] = frames_left > 6 && separation > {5'b0,age} &&
                                         half_x <= radius && across <= radius && diagonal <= diagonal_limit;
         assign split_color[12*effect +: 12] = half_x <= 2 ? 12'hffd :

@@ -22,7 +22,9 @@ module tb_fruit_game;
     wire [6:0] penalty_amount;
     wire new_best;
 
-    fruit_game game (
+    reg [3:0] fixture_expired = 0;
+
+    fruit_game #(.SIM_SEED(32'h489f0351)) game (
         .clk(clk), .frame_tick(tick), .start_button(start), .pause_round(1'b0), .mode_switch(mode_switch),
         .sample_valid(sample_valid), .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
         .playing(playing), .game_over(game_over), .target_active(target_active),
@@ -48,6 +50,12 @@ module tb_fruit_game;
     endtask
 
     task automatic start_round(input [1:0] selection);
+        release game.launch_valid;
+        release game.expired;
+        release game.next_x[0]; release game.next_height[0];
+        release game.next_x[1]; release game.next_height[1];
+        release game.next_x[2]; release game.next_height[2];
+        release game.next_x[3]; release game.next_height[3];
         mode_switch = selection;
         start = 1; step_frame();
         start = 0;
@@ -58,64 +66,39 @@ module tb_fruit_game;
         game.target_active = mask;
         game.bomb = hazards;
         game.fruit_type = 8'h55;
-        game.delay_frames = 63;
-        game.wave_left = 0;
+        // Isolate scoring and collision from the independently verified spawner.
+        fixture_expired = 0;
+        force game.expired = fixture_expired;
+        force game.launch_valid = 0;
+        force game.next_x[0] = 100; force game.next_height[0] = 200;
+        force game.next_x[1] = 200; force game.next_height[1] = 200;
+        force game.next_x[2] = 300; force game.next_height[2] = 200;
+        force game.next_x[3] = 400; force game.next_height[3] = 200;
         for (integer slot = 0; slot < 4; slot = slot + 1) begin
-            game.position_x[slot] = 13'(400 + 400 * slot);
-            game.height[slot] = 13'd800;
-            game.vx[slot] = 0;
-            game.velocity[slot] = 0;
+            game.position_x[slot] = 10'(100 + 100 * slot);
+            game.height[slot] = 200;
+            game.age[slot] = 0;
         end
-    endtask
-
-    task automatic wait_for_wave;
-        while (target_active == 0) step_frame();
-    endtask
-
-    task automatic finish_wave;
-        reg [3:0] before_mask;
-        integer last_launch;
-        integer frame;
-        integer start_x [0:3];
-        for (integer slot = 0; slot < 4; slot++)
-            start_x[slot] = target_active[slot] ? int'(target_x[10*slot +: 10]) : -1;
-        before_mask = target_active;
-        last_launch = 0;
-        frame = 0;
-        while (game.wave_left != 0) begin
-            step_frame();
-            frame++;
-            if (target_active != before_mask) begin
-                if ($countones(target_active ^ before_mask) != 1 || frame - last_launch < 5)
-                    $fatal(1,"Targets should launch individually with a delay.");
-                for (integer slot = 0; slot < 4; slot++) begin
-                    if (target_active[slot] && !before_mask[slot]) begin
-                        start_x[slot] = int'(target_x[10*slot +: 10]);
-                        for (integer other = 0; other < 4; other++)
-                            if (other != slot && start_x[other] >= 0 &&
-                                start_x[slot] - start_x[other] < 80 && start_x[other] - start_x[slot] < 80)
-                                $fatal(1,"Batch origins are less than 80 pixels apart.");
-                    end
-                end
-                before_mask = target_active;
-                last_launch = frame;
-            end
-        end
-    endtask
-
-    task automatic clear_wave;
-        @(negedge clk);
-        game.target_active = 0;
     endtask
 
     task automatic expire(input [3:0] mask);
         @(negedge clk);
-        for (integer slot = 0; slot < 4; slot = slot + 1)
-            if (mask[slot]) begin
-                game.height[slot] = 13'd1919;
-                game.velocity[slot] = 1;
-            end
+        fixture_expired = mask;
         step_frame();
+        fixture_expired = 0;
+    endtask
+
+    task automatic descending_cherry;
+        set_targets(4'b0001,0);
+        release game.expired;
+        release game.next_x[0];
+        release game.next_height[0];
+        game.fruit_type[1:0] = 0;
+        game.profile[0] = fruit_rules::FLIGHT_28;
+        game.age[0] = 104;
+        game.height[0] = 464;
+        game.apex_x[0] = 100;
+        game.drift_q2[0] = 0;
     endtask
 
     initial begin
@@ -123,18 +106,13 @@ module tb_fruit_game;
         if (playing || mode != 1) $fatal(1,"The idle screen must show the selected mode.");
         start_round(0);
         if (mode != 0 || lives != 3 || remaining_time != 0) $fatal(1,"Wrong Classic start.");
-        wait_for_wave();
-        if (target_active != 1 || bomb[0]) $fatal(1,"Classic should launch a single fruit.");
-        begin
-            reg [9:0] x_before;
-            reg [8:0] y_before;
-            x_before = target_x[9:0];
-            y_before = target_y[8:0];
-            step_frame();
-            if (target_y[8:0] >= y_before ||
-                (x_before < 320 ? target_x[9:0] <= x_before : target_x[9:0] >= x_before))
-                $fatal(1,"Fruit did not travel upward and inward.");
-        end
+        repeat (19) step_frame();
+        if (target_active != 0) $fatal(1,"First fruit launched before the opening delay.");
+        step_frame();
+        if (target_active != 1 || bomb[0] || target_y[8:0] != 510)
+            $fatal(1,"Classic must launch its first fruit below the screen.");
+        step_frame();
+        if (target_y[8:0] >= 510) $fatal(1,"Fruit did not move upward after launch.");
 
         mode_switch = 1;
         start = 1; step_frame(); start = 0;
@@ -160,15 +138,6 @@ module tb_fruit_game;
 
         start_round(1);
         if (mode != 1 || remaining_time != 60 || best != 0) $fatal(1,"Wrong Arcade start.");
-        wait_for_wave();
-        if ($countones(target_active) != 1) $fatal(1,"Arcade first fruit should launch alone.");
-        finish_wave();
-        if (|(bomb & target_active)) $fatal(1,"Opening wave should contain fruit only.");
-        clear_wave(); wait_for_wave(); finish_wave();
-        if (|(bomb & target_active)) $fatal(1,"Second wave should contain fruit only.");
-        clear_wave(); wait_for_wave(); finish_wave();
-        if ($countones(target_active) < 2 || $countones(bomb & target_active) != 1) $fatal(1,"Expected a mixed bomb wave.");
-
         set_targets(3'b111, 0);
         sample(1,50); sample(1,140); sample(1,240); sample(1,340);
         if (target_active != 0 || score != 0 || cut_frames == 0)
@@ -217,72 +186,6 @@ module tb_fruit_game;
 
         start_round(3);
         if (mode != 2 || remaining_time != 90 || best != 0) $fatal(1,"Mode 11 must alias Zen.");
-        begin : zen_launches
-            reg [2:0] seen_sizes;
-            reg [9:0] first_x;
-            reg signed [8:0] first_vy;
-            reg different_x, different_vy;
-            reg [2:0] seen_types;
-            reg [39:0] previous_x;
-            reg [35:0] previous_y;
-            reg [3:0] previous_mask;
-            seen_types = 0;
-            seen_sizes = 0;
-            different_x = 0;
-            different_vy = 0;
-            for (integer wave = 0; wave < 24; wave = wave + 1) begin
-                wait_for_wave();
-                if (wave == 0) begin
-                    first_x = target_x[9:0];
-                    first_vy = game.velocity[0];
-                end else begin
-                    if (target_x[9:0] != first_x) different_x = 1;
-                    if (game.velocity[0] != first_vy) different_vy = 1;
-                end
-                finish_wave();
-                if (|(bomb & target_active)) $fatal(1,"Zen spawned a bomb.");
-                seen_sizes[$countones(target_active)-2] = 1;
-                for (integer slot = 0; slot < 4; slot++)
-                    if (target_active[slot]) begin
-                        seen_types[fruit_type[2*slot +: 2]] = 1;
-                        if (game.vx[slot] < -16 || game.vx[slot] > 16 ||
-                            (game.vx[slot] > -6 && game.vx[slot] < 6))
-                            $fatal(1,"Horizontal speed outside the requested range.");
-                    end
-                if (wave < 8) begin
-                    @(negedge clk); game.delay_frames = 63;
-                    while (target_active != 0) begin
-                        previous_x = target_x;
-                        previous_y = target_y;
-                        previous_mask = target_active;
-                        step_frame();
-                        for (integer slot = 0; slot < 4; slot++) begin
-                            if (target_active[slot] && previous_mask[slot]) begin
-                                if (previous_x[10*slot +: 10] == target_x[10*slot +: 10] &&
-                                    previous_y[9*slot +: 9] == target_y[9*slot +: 9])
-                                    $fatal(1,"Visible fruit stalled within an arc.");
-                                for (integer other = 0; other < slot; other++)
-                                    if (target_active[other] &&
-                                        int'(target_x[10*slot +: 10]) - int'(target_x[10*other +: 10]) < 60 &&
-                                        int'(target_x[10*other +: 10]) - int'(target_x[10*slot +: 10]) < 60)
-                                        $fatal(1,"Batch lanes overlapped during flight.");
-                            end
-                            if (previous_mask[slot] && !target_active[slot] &&
-                                previous_y[9*slot +: 9] < 450)
-                                $fatal(1,"A fruit exited sideways rather than landing.");
-                        end
-                    end
-                end else clear_wave();
-            end
-            if (!(&seen_sizes) || !(&seen_types) || !different_x || !different_vy)
-                $fatal(1,"Expected all group sizes and varying origins and speeds.");
-        end
-        set_targets(3'b001, 0);
-        game.velocity[0] = -2;
-        game.vx[0] = 16;
-        step_frame();
-        if (game.velocity[0] != 1 || target_x[9:0] != 104)
-            $fatal(1,"Expected near-apex gravity and uninterrupted horizontal motion.");
         set_targets(3'b001, 0);
         sample(0,0); sample(1,50); sample(1,140);
         for (integer move = 1; move <= 8; move++) sample(1,10'(140 + 10*move));
@@ -325,16 +228,36 @@ module tb_fruit_game;
 
         set_targets(4'b0001, 0);
         game.fruit_type[1:0] = 0;
-        sample(1,50,224); sample(1,150,224);
-        if (!target_active[0]) $fatal(1,"A cherry was cut outside its small hitbox.");
+        sample(1,50,227); sample(1,150,227);
+        if (!target_active[0]) $fatal(1,"A cherry was cut 27 pixels from center.");
         sample(0,0);
+        sample(1,50,226); sample(1,150,226);
+        if (target_active[0]) $fatal(1,"A cherry did not register a 26-pixel edge cut.");
+        sample(0,0);
+        if (score != 12'h006) $fatal(1,"The edge cut must score three points.");
         set_targets(4'b0001, 0);
         game.fruit_type[1:0] = 2;
-        sample(1,50,224); sample(1,150,224);
+        sample(1,50,227); sample(1,150,227);
         if (target_active[0]) $fatal(1,"The same line should hit the large fruit.");
         sample(0,0);
-        if (score != 12'h004) $fatal(1,"Large fruit should score one point.");
-        $display("PASS mode lock, fruit waves, Classic misses and bombs, Arcade strokes and scoring, Zen and separate bests");
+        if (score != 12'h007) $fatal(1,"Large fruit should score one point.");
+
+        descending_cherry();
+        sample(1,50,470);
+        if (!target_active[0] || target_y[8:0] != 483)
+            $fatal(1,"A fruit with its center below the screen is still visible.");
+        sample(1,150,470);
+        sample(0,0);
+        if (target_active[0] || lives != 3 || score != 12'h010)
+            $fatal(1,"The cut must beat expiration on the same frame.");
+        descending_cherry();
+        step_frame();
+        if (lives != 3 || !target_active[0]) $fatal(1,"A partially visible fruit was counted as missed.");
+        step_frame();
+        if (lives != 2 || target_active[0]) $fatal(1,"A fallen fruit must count as a single miss.");
+        step_frame();
+        if (lives != 2) $fatal(1,"The fallen fruit was counted twice.");
+        $display("PASS mode lock, Classic misses and bombs, Arcade strokes, Zen, cherry edges and cut-before-miss");
         $finish;
     end
 
