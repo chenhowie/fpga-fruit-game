@@ -10,7 +10,9 @@ module camera_tracker_top (
     output wire vga_hsync, vga_vsync,
     input wire start_button,
     input wire [2:0] switches,
-    output wire audio_pwm, audio_enable
+    output wire audio_pwm, audio_enable,
+    input wire usb_uart_rx,
+    output wire usb_uart_tx
 );
     reg [2:0] xclk_counter = 0;
     always @(posedge clk100mhz) xclk_counter <= xclk_counter + 1'b1;
@@ -40,6 +42,12 @@ module camera_tracker_top (
         .clk(cam_pclk), .rst(reset_capture), .vsync(cam_vsync), .href(cam_href),
         .data(cam_data), .pixel_valid(pixel_valid), .frame_end(frame_end),
         .frame_ok(frame_ok), .pixel_x(pixel_x), .pixel_y(pixel_y), .pixel_rgb(pixel_rgb)
+    );
+    camera_snapshot usb_snapshot (
+        .clk100mhz(clk100mhz), .uart_rx(usb_uart_rx), .uart_tx(usb_uart_tx),
+        .cam_clk(cam_pclk), .cam_reset(reset_capture), .pixel_valid(pixel_valid),
+        .frame_end(frame_end), .frame_ok(frame_ok), .pixel_x(pixel_x),
+        .pixel_y(pixel_y), .pixel_rgb(pixel_rgb)
     );
     glove_tracker #(.FRAME_WIDTH(640), .FRAME_HEIGHT(480)) tracker (
         .clk(cam_pclk), .rst(reset_capture), .pixel_valid(pixel_valid),

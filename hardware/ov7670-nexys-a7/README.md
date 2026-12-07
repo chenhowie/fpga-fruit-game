@@ -46,6 +46,23 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
 4. 接板子的 USB JTAG 並上電。在 Vivado 點 Open Hardware Manager → Open Target →
    Auto Connect → Program Device，選剛產生的 .bit。
 
+## 用 USB 看攝影機截圖
+
+這個功能使用板上 **USB PROG** 接孔的 UART。燒錄本版 bitstream 後，保留同一條 USB 線，
+確認 LD1 亮。每次執行指令，會取得一張 160×120 的彩色截圖，約兩秒傳完。
+
+1. 在 Windows **裝置管理員 → 連接埠（COM 和 LPT）** 查看板子的 COM 編號。
+   也可以在 PowerShell 執行 `[System.IO.Ports.SerialPort]::GetPortNames()`。
+2. 在 Windows 開啟 PowerShell，進到本 README 所在資料夾。以下以 COM5 為例，換成你的編號。
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\take_snapshot.ps1 -Port COM5
+   ```
+
+3. 指令會存下並開啟 `ov7670-snapshot.bmp`。移動手套後可以再執行一次。
+   如果下載的腳本被 Windows 封鎖，可在 `take_snapshot.ps1` 的檔案內容中解除封鎖後再執行。
+   若顯示 COM 埠已在使用，關閉正在讀取同一 COM 埠的序列終端機。
+
 ## 接螢幕、開始遊戲
 
 1. 把 VGA 線接到板上 VGA 接頭，螢幕輸入選 VGA／PC。HDMI 螢幕需要 VGA 輸入、HDMI 輸出的主動轉換器。VGA 輸出是 640×480、約 60 Hz。

@@ -46,6 +46,10 @@ set_property -dict {PACKAGE_PIN M13 IOSTANDARD LVCMOS33} [get_ports {switches[2]
 set_property -dict {PACKAGE_PIN A11 IOSTANDARD LVCMOS33} [get_ports {audio_pwm}]
 set_property -dict {PACKAGE_PIN D12 IOSTANDARD LVCMOS33} [get_ports {audio_enable}]
 
+# FTDI UART on the board's USB PROG connector.
+set_property -dict {PACKAGE_PIN C4 IOSTANDARD LVCMOS33} [get_ports usb_uart_rx]
+set_property -dict {PACKAGE_PIN D4 IOSTANDARD LVCMOS33} [get_ports usb_uart_tx]
+
 create_clock -name sys_clk -period 10.000 [get_ports clk100mhz]
 create_clock -name camera_pclk -period 40.000 [get_ports cam_pclk]
 set_clock_groups -asynchronous -group [get_clocks -include_generated_clocks sys_clk] -group [get_clocks camera_pclk]
@@ -58,3 +62,5 @@ set_false_path -to [get_ports {cam_xclk cam_reset_n cam_pwdn cam_sioc cam_siod l
 set_false_path -to [get_ports {vga_r[*] vga_g[*] vga_b[*] vga_hsync vga_vsync}]
 set_false_path -from [get_ports {start_button switches[*]}]
 set_false_path -to [get_ports {audio_pwm audio_enable}]
+set_false_path -from [get_ports usb_uart_rx]
+set_false_path -to [get_ports usb_uart_tx]
