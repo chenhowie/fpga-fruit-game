@@ -38,8 +38,15 @@ module tb_ov7670_init;
              1: if (packet[15:0] !== 16'h1140) $fatal(1,"Expected direct XCLK");
              2: if (packet[15:0] !== 16'h6b0a) $fatal(1,"Expected PLL bypass");
              7: if (packet[15:0] !== 16'h40d0) $fatal(1,"Expected RGB565");
+            10: if (packet[15:0] !== 16'h131d) $fatal(1,"AWB enabled before the gains were set");
             32: if (packet[15:0] !== 16'h3b12) $fatal(1,"Expected fixed frame cadence");
-            33: if (packet[15:0] !== 16'h1140) $fatal(1,"Expected final CLKRC rewrite");
+            33: if (packet[15:0] !== 16'h6f9f) $fatal(1,"Expected AWB control");
+            34: if (packet[15:0] !== 16'h6a40) $fatal(1,"Expected initial green gain");
+            35: if (packet[15:0] !== 16'h0140) $fatal(1,"Expected initial blue gain");
+            36: if (packet[15:0] !== 16'h0260) $fatal(1,"Expected initial red gain");
+            37: if (packet[15:0] !== 16'h4138) $fatal(1,"Expected AWB gain control");
+            38: if (packet[15:0] !== 16'h131f) $fatal(1,"Expected AWB to be enabled");
+            39: if (packet[15:0] !== 16'h1140) $fatal(1,"Expected final CLKRC rewrite");
             default: ;
         endcase
         writes = writes + 1;
@@ -48,8 +55,8 @@ module tb_ov7670_init;
 
     initial begin
         wait(done);
-        if (writes != 34) $fatal(1,"Expected 34 SCCB writes, got %0d", writes);
-        $display("PASS OV7670 30 fps register writes and RGB565 clock rewrite");
+        if (writes != 40) $fatal(1,"Expected 40 SCCB writes, got %0d", writes);
+        $display("PASS OV7670 30 fps register writes AWB setup and RGB565 clock rewrite");
         $finish;
     end
 

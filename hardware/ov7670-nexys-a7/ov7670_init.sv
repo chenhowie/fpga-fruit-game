@@ -12,7 +12,7 @@ module ov7670_init #(
     output reg no_ack = 0
 );
     localparam [7:0] CLKRC_DIRECT = 8'h40;
-    localparam integer LAST_SETTING = 33;
+    localparam integer LAST_SETTING = 39;
 
     // 100 MHz input: approximately 67 kHz bus and 20 ms power-up/reset waits.
     function automatic [15:0] setting(input integer index);
@@ -27,7 +27,7 @@ module ov7670_init #(
              7: setting = 16'h40D0; // Full-range RGB565
              8: setting = 16'h1500; // Positive VSYNC and HREF
              9: setting = 16'h3A04; // Default byte sequence
-            10: setting = 16'h131F; // Automatic exposure, gain and white balance
+            10: setting = 16'h131D; // Enable AEC/AGC; defer AWB until gains are initialized
             11: setting = 16'h1713;
             12: setting = 16'h1801;
             13: setting = 16'h32B6;
@@ -50,7 +50,14 @@ module ov7670_init #(
             30: setting = 16'h3DC0;
             31: setting = 16'hB084;
             32: setting = 16'h3B12; // Disable night-mode frame stretching
-            33: setting = {8'h11, CLKRC_DIRECT}; // Reapply CLKRC after RGB565 setup
+            // Initialize the OV7670 automatic white-balance gains.
+            33: setting = 16'h6F9F; // AWB control
+            34: setting = 16'h6A40; // Green gain
+            35: setting = 16'h0140; // Blue gain
+            36: setting = 16'h0260; // Red gain
+            37: setting = 16'h4138; // COM16: apply automatic white-balance gains
+            38: setting = 16'h131F; // Enable AWB, AEC and AGC
+            39: setting = {8'h11, CLKRC_DIRECT}; // Reapply CLKRC after RGB565 setup
             default: setting = 0;
         endcase
     endfunction
