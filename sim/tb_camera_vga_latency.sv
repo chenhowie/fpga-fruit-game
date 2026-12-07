@@ -16,6 +16,7 @@ module tb_camera_vga_latency;
     reg [5:0] bonus_frames = 0;
     reg [4:0] intro_frames = 0;
     reg [1:0] selected_mode = 1;
+    reg menu_visible = 0, countdown_visible = 0, paused = 0;
     reg [9:0] direct_x = 0, direct_y = 0;
     wire [2:0] camera_tint;
     wire overlay;
@@ -43,7 +44,9 @@ module tb_camera_vga_latency;
         .cut_vertical(8'b0), .trail_x({10'd0,10'd0,10'd30,10'd60}),
         .trail_y({9'd0,9'd0,9'd100,9'd100}), .trail_valid(4'b0011), .trail_energy(4'd13),
         .cut_x(popup_origins), .cut_y(72'd260), .cut_frames(effect_frames),
-        .cut_award(16'd2), .cut_style(16'd1), .mode(selected_mode), .next_mode(2'd2), .lives(2'd3), .score(12'd0), .best(12'd0),
+        .cut_award(16'd2), .cut_style(16'd1), .mode(selected_mode),
+        .menu_visible(menu_visible), .countdown_visible(countdown_visible), .paused(paused),
+        .hover_card(2'd1), .hover_frames(6'd32), .countdown(2'd3), .lives(2'd3), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
     );
 
@@ -154,24 +157,31 @@ module tb_camera_vga_latency;
         playing = 0; game_over = 1; new_best = 1;
         check_overlay(248,272,12'hfd3); // NEW BEST on result card.
         game_over = 0;
-        // Measure painted glyph bounds rather than the padded strings.
-        for (integer mode_index = 0; mode_index < 3; mode_index++) begin
+        menu_visible = 1;
+        direct_x = 16; direct_y = 8; #1;
+        if (overlay) $fatal(1,"Menu should hide the previous round's HUD.");
+        for (integer card = 0; card < 3; card++) begin
             integer left_pixel, right_pixel;
-            selected_mode = 2'(mode_index);
             left_pixel = 640;
             right_pixel = -1;
-            for (integer row = 164; row < 206; row++) begin
-                for (integer column = 128; column < 512; column++) begin
+            for (integer row = 226; row < 254; row++) begin
+                for (integer column = 24 + 200*card; column < 216 + 200*card; column++) begin
                     direct_x = 10'(column); direct_y = 10'(row); #1;
-                    if (overlay && game_rgb == 12'hbff) begin
+                    if (overlay && game_rgb == (card == 1 ? 12'hfff : 12'hbdf)) begin
                         if (column < left_pixel) left_pixel = column;
                         if (column > right_pixel) right_pixel = column;
                     end
                 end
             end
-            if (left_pixel >= right_pixel || left_pixel + right_pixel != 639)
-                $fatal(1,"Mode %d title is off-center: %d..%d", mode_index,left_pixel,right_pixel);
+            if (left_pixel >= right_pixel || left_pixel + right_pixel != 239 + 400*card)
+                $fatal(1,"Mode card %d title is off-center: %d..%d", card,left_pixel,right_pixel);
         end
+        check_overlay(260,280,12'h9f6); // Hover progress bar.
+        menu_visible = 0;
+        countdown_visible = 1;
+        check_overlay(305,238,12'hbfd); // First stroke of countdown digit 3.
+        paused = 1;
+        check_overlay(215,188,12'hbef); // First stroke of PAUSED.
         $display("PASS VGA mirror, game overlay, blanking handoff and partial-frame rejection");
         $finish;
     end

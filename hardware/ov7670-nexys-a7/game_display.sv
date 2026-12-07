@@ -11,7 +11,10 @@ module game_display (
     input wire [39:0] trail_x,
     input wire [35:0] trail_y,
     input wire [3:0] trail_valid, trail_energy,
-    input wire [1:0] mode, next_mode, lives,
+    input wire [1:0] mode, lives,
+    input wire menu_visible, countdown_visible, paused,
+    input wire [1:0] hover_card, countdown,
+    input wire [5:0] hover_frames,
     input wire [6:0] remaining_time,
     input wire [3:0] combo_count,
     input wire [5:0] bonus_frames,
@@ -289,11 +292,8 @@ module game_display (
     wire [6:0] time_units = remaining_time % 7'd10;
     wire [79:0] time_text = {digit(time_tens[3:0]),digit(time_units[3:0]),64'h2020202020202020};
     wire [79:0] current_label = {mode_label(mode),24'h202020};
-    wire [79:0] next_label = {mode_label(next_mode),24'h202020};
     wire [9:0] title_left = centered_mode_left(mode,10'd320,4'd6);
     wire [9:0] hud_mode_left = centered_mode_left(mode,10'd524,4'd2);
-    // NEXT occupies four 12-pixel cells plus one space before the mode name.
-    wire [9:0] next_mode_left = centered_mode_left(next_mode,10'd350,4'd2);
     wire [79:0] combo_text = {digit(combo_count >= 10 ? combo_count - 4'd10 : combo_count),"HIT COMBO"};
     wire [79:0] combo_decade = {"1",72'h202020202020202020};
     wire [6:0] penalty_tens = penalty_amount / 7'd10;
@@ -308,6 +308,15 @@ module game_display (
     wire heart_body = heart_y < 5 ? heart_dx >= 2 && heart_dx <= 8 :
                       heart_y < 15 && heart_dx < 5'd15 - heart_y;
     wire [9:0] digit_top = score_flash > 6 ? 10'd22 : 10'd25;
+
+    wire [1:0] screen_card;
+    hand_menu_region card_pixels (.x(x), .y(y), .card(screen_card));
+    wire [9:0] card_center = 10'd120 + 10'(200 * screen_card);
+    wire [9:0] card_offset = x - (card_center - 10'd96);
+    wire [79:0] card_label = {mode_label(screen_card),24'h202020};
+    wire [9:0] progress_width = {4'b0,hover_frames} * 10'd3;
+    wire active_card = hover_card == screen_card;
+    wire [79:0] countdown_text = {digit({2'b0,countdown}),72'h202020202020202020};
 
     always @* begin
         overlay_pixel = 0;
@@ -348,26 +357,19 @@ module game_display (
             color = (x[5:0] + y[5:0] + {intro_frames[3:0],2'b0}) < 12 ? 12'h174 : 12'h123;
             if (label_pixel(x,y,title_left,10'd191,current_label,4'd6)) color = 12'hbef;
         end
-        if (!playing && x >= 124 && x < 516 && y >= 112 && y < 358) begin
+        if (!menu_visible && !countdown_visible && !playing && game_over && x >= 124 && x < 516 && y >= 112 && y < 358) begin
             overlay_pixel = 1;
             color = (x < 129 || x >= 511 || y < 117 || y >= 353) ? 12'h49b : 12'h123;
-            if (!game_over) begin
-                if (label_pixel(x,y,title_left,10'd164,current_label,4'd6) ||
-                    label_pixel(x,y,10'd230,10'd262,"PRESS BTNC",4'd3))
-                    color = 12'hbff;
-            end else begin
-                if (label_pixel(x,y,10'd174,10'd128,"GAME OVER ",4'd4)) color = 12'hcff;
-                if (label_pixel(x,y,10'd171,10'd191,"SCORE     ",4'd2) ||
-                    label_pixel(x,y,10'd370,10'd191,"BEST      ",4'd2)) color = 12'h8ab;
-                if (label_pixel(x,y,10'd160,10'd215,score_text,4'd6) ||
-                    label_pixel(x,y,10'd359,10'd215,best_text,4'd6)) color = 12'hfff;
-                if (new_best && (label_pixel(x,y,10'd248,10'd272,"NEW BEST  ",4'd3) ||
-                    (record_frames != 0 && (({1'b0,x[3:0]} + {1'b0,y[3:0]} + {2'b0,record_frames[2:0]}) < 5) &&
-                     y < 309 && (x < 159 || x > 480))))
-                    color = 12'hfd3;
-                if (label_pixel(x,y,next_mode_left - 10'd60,10'd321,"NEXT      ",4'd2) ||
-                    label_pixel(x,y,next_mode_left,10'd321,next_label,4'd2)) color = 12'h9df;
-            end
+            if (label_pixel(x,y,10'd174,10'd128,"GAME OVER ",4'd4)) color = 12'hcff;
+            if (label_pixel(x,y,10'd171,10'd191,"SCORE     ",4'd2) ||
+                label_pixel(x,y,10'd370,10'd191,"BEST      ",4'd2)) color = 12'h8ab;
+            if (label_pixel(x,y,10'd160,10'd215,score_text,4'd6) ||
+                label_pixel(x,y,10'd359,10'd215,best_text,4'd6)) color = 12'hfff;
+            if (new_best && (label_pixel(x,y,10'd248,10'd272,"NEW BEST  ",4'd3) ||
+                (record_frames != 0 && (({1'b0,x[3:0]} + {1'b0,y[3:0]} + {2'b0,record_frames[2:0]}) < 5) &&
+                 y < 309 && (x < 159 || x > 480))))
+                color = 12'hfd3;
+            if (label_pixel(x,y,10'd266,10'd321,"MENU SOON ",4'd2)) color = 12'h9df;
         end
 
         if (bonus_frames != 0 && playing && y >= combo_top && y < combo_top + 68) begin
@@ -383,7 +385,7 @@ module game_display (
             end
         end
 
-        if (y < 55) begin
+        if (!menu_visible && !countdown_visible && y < 55) begin
             overlay_pixel = 1;
             color = x < 209 ? 12'h123 : x < 407 ? 12'h214 : 12'h134;
             if (y < 3 || y >= 52) color = x < 209 ? 12'h4af : x < 407 ? 12'hb5e : 12'h5d9;
@@ -401,6 +403,35 @@ module game_display (
                 color = remaining_time <= 10 ? 12'hfb2 : 12'hbff;
             if (playing && mode != 0 && remaining_time <= 3 && (y < 3 || y >= 52))
                 color = 12'hf22;
+        end
+        if (menu_visible) begin
+            if (screen_card != 3) begin
+                overlay_pixel = 1;
+                color = active_card ? 12'h386 : 12'h135;
+                if (card_offset < 3 || card_offset >= 189 || y < 193 || y >= 303)
+                    color = active_card ? 12'hbfa : 12'h58a;
+                if (label_pixel(x,y,centered_mode_left(screen_card,card_center,4'd4),
+                                10'd226,card_label,4'd4))
+                    color = active_card ? 12'hfff : 12'hbdf;
+                if (card_offset >= 24 && card_offset < 168 && y >= 278 && y < 286)
+                    color = active_card && card_offset - 10'd24 < progress_width ? 12'h9f6 : 12'h245;
+            end
+            if (label_pixel(x,y,10'd213,10'd125,"PICK MODE ",4'd4) ||
+                label_pixel(x,y,10'd231,10'd329,"HOLD HAND ",4'd3)) begin
+                overlay_pixel = 1;
+                color = 12'hfff;
+            end
+        end
+        if ((countdown_visible || paused) && x >= 148 && x < 492 && y >= 140 && y < 338) begin
+            overlay_pixel = 1;
+            color = x < 152 || x >= 488 || y < 144 || y >= 334 ? 12'h49b : 12'h123;
+            if (paused) begin
+                if (label_pixel(x,y,10'd215,10'd188,"PAUSED    ",4'd6) ||
+                    label_pixel(x,y,10'd213,10'd252,"SHOW HAND ",4'd4))
+                    color = 12'hbef;
+            end else if (label_pixel(x,y,title_left,10'd163,current_label,4'd6) ||
+                         label_pixel(x,y,10'd305,10'd238,countdown_text,4'd6))
+                color = 12'hbfd;
         end
         if (|trail_pixel) begin
             overlay_pixel = 1;

@@ -8,8 +8,6 @@ module camera_tracker_top (
     output wire [7:0] led,
     output wire [3:0] vga_r, vga_g, vga_b,
     output wire vga_hsync, vga_vsync,
-    input wire start_button,
-    input wire [1:0] switches,
     output wire audio_pwm, audio_enable,
     input wire usb_uart_rx,
     output wire usb_uart_tx
@@ -113,17 +111,6 @@ module camera_tracker_top (
     wire [11:0] game_rgb;
     vga_pixel_clock display_clock (.clk100mhz(clk100mhz), .pixel_clk(pixel_clk));
 
-    (* ASYNC_REG = "TRUE" *) reg [2:0] controls_meta = 0, controls = 0;
-    reg last_button = 0, stable_button = 0;
-    always @(posedge pixel_clk) begin
-        controls_meta <= {start_button,switches};
-        controls <= controls_meta;
-        if (frame_tick) begin
-            last_button <= controls[2];
-            if (last_button == controls[2]) stable_button <= last_button;
-        end
-    end
-
     wire sample_valid, sample_present;
     wire [9:0] sample_x, cursor_x;
     wire [39:0] target_x;
@@ -142,7 +129,10 @@ module camera_tracker_top (
 
     wire playing, game_over, cursor_visible;
     wire [3:0] target_active, bomb;
-    wire [1:0] mode, next_mode, lives, sound;
+    wire [1:0] mode, lives, sound;
+    wire [1:0] selected_mode, hover_card, countdown;
+    wire [5:0] hover_frames;
+    wire menu_visible, countdown_visible, start_round, hold_round, paused, hand_visible;
     wire [6:0] remaining_time;
     wire [3:0] combo_count;
     wire [5:0] bonus_frames, record_frames;
@@ -158,14 +148,22 @@ module camera_tracker_top (
     wire [39:0] cut_frames;
     wire [15:0] cut_award, cut_style;
     wire [11:0] score, best;
+    hand_menu menu (
+        .clk(pixel_clk), .frame_tick(frame_tick), .game_over(game_over),
+        .sample_valid(sample_valid), .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
+        .menu_visible(menu_visible), .countdown_visible(countdown_visible),
+        .start_round(start_round), .hold_round(hold_round), .paused(paused), .hand_visible(hand_visible),
+        .selected_mode(selected_mode), .hover_card(hover_card), .hover_frames(hover_frames), .countdown(countdown)
+    );
+
     fruit_game game (
-        .clk(pixel_clk), .frame_tick(frame_tick), .start_button(stable_button),
-        .mode_switch(controls[1:0]), .sample_valid(sample_valid),
+        .clk(pixel_clk), .frame_tick(frame_tick), .start_button(start_round), .pause_round(hold_round),
+        .mode_switch(selected_mode), .sample_valid(sample_valid),
         .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
         .playing(playing), .game_over(game_over), .target_active(target_active),
         .bomb(bomb), .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y),
         .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
-        .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
+        .remaining_time(remaining_time), .mode(mode), .next_mode(), .lives(lives), .score(score),
         .bomb_flash(bomb_flash), .combo_bonus(), .combo_count(combo_count), .bonus_frames(bonus_frames),
         .intro_frames(intro_frames), .score_flash(score_flash), .new_best(new_best), .record_frames(record_frames),
         .bomb_x(bomb_x), .bomb_y(bomb_y), .penalty_frames(penalty_frames), .penalty_amount(penalty_amount), .cut_x(cut_x), .cut_y(cut_y),
@@ -175,9 +173,11 @@ module camera_tracker_top (
     );
     game_display graphics (
         .x(scan_x), .y(scan_y), .playing(playing), .game_over(game_over),
-        .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible),
+        .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible && hand_visible),
         .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
-        .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
+        .remaining_time(remaining_time), .mode(countdown_visible ? selected_mode : mode),
+        .menu_visible(menu_visible), .countdown_visible(countdown_visible), .paused(paused),
+        .hover_card(hover_card), .hover_frames(hover_frames), .countdown(countdown), .lives(lives), .score(score),
         .bomb_flash(bomb_flash), .camera_tint(camera_tint), .combo_count(combo_count), .bonus_frames(bonus_frames),
         .intro_frames(intro_frames), .score_flash(score_flash), .new_best(new_best), .record_frames(record_frames),
         .bomb_x(bomb_x), .bomb_y(bomb_y), .penalty_frames(penalty_frames), .penalty_amount(penalty_amount), .cut_x(cut_x), .cut_y(cut_y),

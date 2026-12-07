@@ -23,7 +23,7 @@ module tb_fruit_game;
     wire new_best;
 
     fruit_game game (
-        .clk(clk), .frame_tick(tick), .start_button(start), .mode_switch(mode_switch),
+        .clk(clk), .frame_tick(tick), .start_button(start), .pause_round(1'b0), .mode_switch(mode_switch),
         .sample_valid(sample_valid), .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
         .playing(playing), .game_over(game_over), .target_active(target_active),
         .bomb(bomb), .target_x(target_x), .fruit_type(fruit_type), .target_y(target_y), .cursor_visible(),

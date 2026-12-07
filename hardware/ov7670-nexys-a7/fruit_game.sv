@@ -4,7 +4,7 @@ module fruit_game #(
     parameter [11:0] CURSOR_FAST_THRESHOLD = 20,
     parameter integer CURSOR_SLOW_SHIFT = 2
 ) (
-    input wire clk, frame_tick, start_button,
+    input wire clk, frame_tick, start_button, pause_round,
     input wire [1:0] mode_switch,
     input wire sample_valid, sample_present,
     input wire [9:0] sample_x,
@@ -106,7 +106,7 @@ module fruit_game #(
     wire [11:0] abs_dx = dx[11] ? -dx : dx;
     wire [11:0] abs_dy = dy[11] ? -dy : dy;
     wire [12:0] speed = {1'b0,abs_dx} + {1'b0,abs_dy};
-    wire swipe = pending_sample && pending_present && !pending_loss &&
+    wire swipe = !pause_round && pending_sample && pending_present && !pending_loss &&
                  cursor_visible && idle_frames < 6 && speed >= 13'd8;
     wire [3:0] sliced, expired;
 
@@ -180,14 +180,15 @@ module fruit_game #(
     wire [4:0] frame_points = {2'b0,fruit_count} + ({2'b0,count_targets(cherries)} << 1);
     reg [4:0] stroke_points = 0;
     wire second_tick = second_frames == 59;
-    wire round_ends = round_mode == CLASSIC ? (bomb_hit || lives_after == 0) :
-                      (second_tick && remaining_time == 1);
+    wire round_ends = !pause_round &&
+                      (round_mode == CLASSIC ? (bomb_hit || lives_after == 0) :
+                       (second_tick && remaining_time == 1));
 
     wire signed [23:0] direction_x = dx * stroke_dx;
     wire signed [23:0] direction_y = dy * stroke_dy;
     wire signed [24:0] direction_dot = {direction_x[23],direction_x} + {direction_y[23],direction_y};
     wire close_previous = stroke_active &&
-                          (pending_loss || stroke_age == 9 || stroke_idle == 5 ||
+                          (pause_round || pending_loss || stroke_age == 9 || stroke_idle == 5 ||
                            (swipe && direction_dot < 0));
     wire [3:0] current_fruit = (close_previous ? 4'd0 : stroke_fruit) + {1'b0,fruit_count};
     wire [2:0] current_bombs = (close_previous ? 3'd0 : stroke_bombs) + bomb_count;
@@ -263,20 +264,22 @@ module fruit_game #(
         sound <= 0;
         if (frame_tick) begin
             previous_button <= start_button;
-            if (bomb_flash != 0) bomb_flash <= bomb_flash - 1'b1;
-            if (bonus_frames != 0) bonus_frames <= bonus_frames - 1'b1;
-            if (record_frames != 0) record_frames <= record_frames - 1'b1;
-            if (intro_frames != 0) intro_frames <= intro_frames - 1'b1;
-            if (score_flash != 0) score_flash <= score_flash - 1'b1;
-            if (penalty_frames != 0) penalty_frames <= penalty_frames - 1'b1;
-            // Keep effects for up to two batches while their popups fade.
-            for (integer effect = 0; effect < 8; effect = effect + 1)
-                if (cut_frames[5*effect +: 5] != 0)
-                    cut_frames[5*effect +: 5] <= cut_frames[5*effect +: 5] - 1'b1;
+            if (!pause_round) begin
+                if (bomb_flash != 0) bomb_flash <= bomb_flash - 1'b1;
+                if (bonus_frames != 0) bonus_frames <= bonus_frames - 1'b1;
+                if (record_frames != 0) record_frames <= record_frames - 1'b1;
+                if (intro_frames != 0) intro_frames <= intro_frames - 1'b1;
+                if (score_flash != 0) score_flash <= score_flash - 1'b1;
+                if (penalty_frames != 0) penalty_frames <= penalty_frames - 1'b1;
+                // Keep effects for up to two batches while their popups fade.
+                for (integer effect = 0; effect < 8; effect = effect + 1)
+                    if (cut_frames[5*effect +: 5] != 0)
+                        cut_frames[5*effect +: 5] <= cut_frames[5*effect +: 5] - 1'b1;
+            end
             pending_sample <= 0;
             pending_loss <= 0;
             if (trail_energy != 0) trail_energy <= trail_energy - 1'b1;
-            if (pending_loss || idle_frames >= 6) begin
+            if (pause_round || pending_loss || idle_frames >= 6) begin
                 trail_valid <= 0;
                 trail_energy <= 0;
             end else if (filter_update && (!pending_sample || pending_present)) begin
@@ -332,49 +335,50 @@ module fruit_game #(
                 trail_energy <= 0;
                 delay_frames <= 20;
             end else if (playing) begin
-                for (integer slot = 0; slot < 4; slot = slot + 1) begin
-                    if (target_active[slot]) begin
-                        if (sliced[slot] || expired[slot]) target_active[slot] <= 0;
-                        else begin
-                            height[slot] <= next_height[slot];
-                            position_x[slot] <= next_x[slot];
-                            velocity[slot] <= velocity[slot] + 9'sd3;
+                if (!pause_round) begin
+                    for (integer slot = 0; slot < 4; slot = slot + 1) begin
+                        if (target_active[slot]) begin
+                            if (sliced[slot] || expired[slot]) target_active[slot] <= 0;
+                            else begin
+                                height[slot] <= next_height[slot];
+                                position_x[slot] <= next_x[slot];
+                                velocity[slot] <= velocity[slot] + 9'sd3;
+                            end
                         end
                     end
-                end
 
-                if (delay_frames != 0) delay_frames <= delay_frames - 1'b1;
-                else if (!round_ends && wave_left == 0 && target_active == 0) begin
-                    wave_left <= wave_size;
-                    wave_index <= 0;
-                    wave_has_bomb <= arcade_bomb_wave;
-                    wave_origin <= 10'd54 + {7'b0,random_bits[6:4]};
-                    wave_from_right <= random_bits[7];
-                    wave_speed <= 6'sd6 + {3'b0,random_bits[5:3]};
-                    if (round_mode == ARCADE) launches <= arcade_bomb_wave ? 3'd0 : launches + 1'b1;
-                end else if (!round_ends && wave_left != 0 && !(&target_active)) begin
-                    target_active[free_slot] <= 1;
-                    position_x[free_slot] <= $signed({1'b0,launch_x,2'b0});
-                    vx[free_slot] <= wave_from_right ? -wave_speed : wave_speed;
-                    height[free_slot] <= GROUND - $signed({8'b0,random_bits[5:3],2'b0});
-                    velocity[free_slot] <= launch_velocity;
-                    fruit_type[2*free_slot +: 2] <= random_bits[3:2] == 0 ? 2'd0 :
-                                                  random_bits[3:2] == 3 ? 2'd2 : 2'd1;
-                    bomb[free_slot] <= (round_mode == CLASSIC && launches == 4) ||
-                                       (wave_has_bomb && wave_left == 1);
-                    if (round_mode == CLASSIC) launches <= launches == 4 ? 3'd0 : launches + 1'b1;
-                    wave_left <= wave_left - 1'b1;
-                    wave_index <= wave_index + 1'b1;
-                    random_bits <= {random_bits[6:0], ^(random_bits & 8'hb8)};
-                    delay_frames <= wave_left == 1 ? group_gap : stagger;
-                end
+                    if (delay_frames != 0) delay_frames <= delay_frames - 1'b1;
+                    else if (!round_ends && wave_left == 0 && target_active == 0) begin
+                        wave_left <= wave_size;
+                        wave_index <= 0;
+                        wave_has_bomb <= arcade_bomb_wave;
+                        wave_origin <= 10'd54 + {7'b0,random_bits[6:4]};
+                        wave_from_right <= random_bits[7];
+                        wave_speed <= 6'sd6 + {3'b0,random_bits[5:3]};
+                        if (round_mode == ARCADE) launches <= arcade_bomb_wave ? 3'd0 : launches + 1'b1;
+                    end else if (!round_ends && wave_left != 0 && !(&target_active)) begin
+                        target_active[free_slot] <= 1;
+                        position_x[free_slot] <= $signed({1'b0,launch_x,2'b0});
+                        vx[free_slot] <= wave_from_right ? -wave_speed : wave_speed;
+                        height[free_slot] <= GROUND - $signed({8'b0,random_bits[5:3],2'b0});
+                        velocity[free_slot] <= launch_velocity;
+                        fruit_type[2*free_slot +: 2] <= random_bits[3:2] == 0 ? 2'd0 :
+                                                      random_bits[3:2] == 3 ? 2'd2 : 2'd1;
+                        bomb[free_slot] <= (round_mode == CLASSIC && launches == 4) ||
+                                           (wave_has_bomb && wave_left == 1);
+                        if (round_mode == CLASSIC) launches <= launches == 4 ? 3'd0 : launches + 1'b1;
+                        wave_left <= wave_left - 1'b1;
+                        wave_index <= wave_index + 1'b1;
+                        random_bits <= {random_bits[6:0], ^(random_bits & 8'hb8)};
+                        delay_frames <= wave_left == 1 ? group_gap : stagger;
+                    end
 
-                if (round_mode == CLASSIC) misses_left <= lives_after;
-                else begin
-                    second_frames <= second_tick ? 6'd0 : second_frames + 1'b1;
-                    if (second_tick) remaining_time <= remaining_time - 1'b1;
+                    if (round_mode == CLASSIC) misses_left <= lives_after;
+                    else begin
+                        second_frames <= second_tick ? 6'd0 : second_frames + 1'b1;
+                        if (second_tick) remaining_time <= remaining_time - 1'b1;
+                    end
                 end
-
                 if (close_previous || round_ends) begin
                     score_value <= score_after;
                     score <= score_digits;
