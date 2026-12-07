@@ -9,6 +9,8 @@ module tb_camera_vga_latency;
     reg [9:0] camera_x = 0;
     reg [8:0] camera_y = 0;
     reg preview = 1;
+    reg [3:0] bomb_flash = 0;
+    reg [24:0] effect_frames = 18;
     wire overlay;
     wire [11:0] game_rgb;
     wire [9:0] x, y;
@@ -26,7 +28,9 @@ module tb_camera_vga_latency;
         .x(x), .y(y), .playing(1'b1), .game_over(1'b0),
         .target_active(3'b111), .bomb(3'b100), .cursor_visible(1'b1),
         .target_x({10'd520,10'd420,10'd320}), .target_y({9'd200,9'd200,9'd200}), .cursor_x(10'd100), .cursor_y(9'd100),
-        .lives(2'd3), .combo(2'd0), .difficulty(2'd0), .score(12'd0), .best(12'd0),
+        .remaining_time(6'd27), .bomb_flash(bomb_flash), .time_bonus(3'd2),
+        .cut_x(50'd220), .cut_y(45'd260), .cut_frames(effect_frames),
+        .cut_award(10'd2), .cut_style(10'd0), .combo(2'd0), .difficulty(2'd0), .score(12'd0), .best(12'd0),
         .color(game_rgb), .overlay_pixel(overlay)
     );
 
@@ -90,10 +94,23 @@ module tb_camera_vga_latency;
             $fatal(1,"An incomplete camera frame was published");
         check_pixel(639, 0, 12'h345);
         preview = 0;
+        check_pixel(288, 8, 12'hdef); // Top-left pixel of TIME's T.
+        check_pixel(386, 12, 12'h9f6); // +2 timer bonus.
+
         check_pixel(100, 100, 12'hff0);
         check_pixel(320, 200, 12'hf83);
         check_pixel(420, 200, 12'h8d2);
         check_pixel(520, 200, 12'hfab);
+        check_pixel(214, 228, 12'hfff); // +2 score popup.
+        bomb_flash = 8;
+        check_pixel(3, 240, 12'hf22);
+        bomb_flash = 0;
+        check_pixel(219, 260, 12'hffd); // The split fruit's cut face.
+        effect_frames = 13;
+        check_pixel(214, 270, 12'hffd);
+        at_position(220,270);
+        if (overlay !== 0) $fatal(1,"The split fruit halves should move apart.");
+        check_pixel(226, 270, 12'hffd);
         check_pixel(639, 300, 12'habc);
         check_pixel(639, 0, 12'h012);
         $display("PASS VGA mirror, game overlay, blanking handoff and partial-frame rejection");

@@ -138,7 +138,14 @@ module camera_tracker_top (
 
     wire playing, game_over, cursor_visible;
     wire [2:0] target_active, bomb;
-    wire [1:0] lives, combo, difficulty, sound;
+    wire [1:0] combo, difficulty, sound;
+    wire [5:0] remaining_time;
+    wire [3:0] bomb_flash;
+    wire [2:0] time_bonus;
+    wire [49:0] cut_x;
+    wire [44:0] cut_y;
+    wire [24:0] cut_frames;
+    wire [9:0] cut_award, cut_style;
     wire [11:0] score, best;
     fruit_game game (
         .clk(pixel_clk), .frame_tick(frame_tick), .start_button(stable_button),
@@ -147,14 +154,18 @@ module camera_tracker_top (
         .playing(playing), .game_over(game_over), .target_active(target_active),
         .bomb(bomb), .target_x(target_x), .target_y(target_y),
         .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
-        .lives(lives), .combo(combo), .difficulty(difficulty), .score(score),
+        .remaining_time(remaining_time), .combo(combo), .difficulty(difficulty), .score(score),
+        .bomb_flash(bomb_flash), .time_bonus(time_bonus), .cut_x(cut_x), .cut_y(cut_y),
+        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style),
         .best(best), .sound(sound)
     );
     game_display graphics (
         .x(scan_x), .y(scan_y), .playing(playing), .game_over(game_over),
         .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible),
         .target_x(target_x), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
-        .lives(lives), .combo(combo), .difficulty(difficulty), .score(score),
+        .remaining_time(remaining_time), .combo(combo), .difficulty(difficulty), .score(score),
+        .bomb_flash(bomb_flash), .time_bonus(time_bonus), .cut_x(cut_x), .cut_y(cut_y),
+        .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style),
         .best(best), .color(game_rgb), .overlay_pixel(overlay_pixel)
     );
     camera_vga display (
