@@ -1,9 +1,5 @@
 `timescale 1ns/1ps
-module fruit_game #(
-    parameter [11:0] CURSOR_DEAD_ZONE = 3,
-    parameter [11:0] CURSOR_FAST_THRESHOLD = 20,
-    parameter integer CURSOR_SLOW_SHIFT = 2
-) (
+module fruit_game (
     input wire clk, frame_tick, start_button, pause_round,
     input wire [1:0] mode_switch,
     input wire sample_valid, sample_present,
@@ -81,28 +77,8 @@ module fruit_game #(
     reg [9:0] pending_x = 0;
     reg [8:0] pending_y = 0;
     reg [4:0] idle_frames = 0;
-    reg [9:0] raw_x = 0;
-    reg [8:0] raw_y = 0;
-    wire [9:0] filter_x = pending_sample && pending_present ? pending_x : raw_x;
-    wire [8:0] filter_y = pending_sample && pending_present ? pending_y : raw_y;
-    wire signed [11:0] filter_dx = $signed({2'b0,filter_x}) - $signed({2'b0,cursor_x});
-    wire signed [11:0] filter_dy = $signed({3'b0,filter_y}) - $signed({3'b0,cursor_y});
-    wire [11:0] error_x = filter_dx[11] ? -filter_dx : filter_dx;
-    wire [11:0] error_y = filter_dy[11] ? -filter_dy : filter_dy;
-    wire [11:0] cursor_error = error_x > error_y ? error_x : error_y;
-    wire filter_update = cursor_visible && cursor_error > CURSOR_DEAD_ZONE;
-    wire [3:0] filter_shift = cursor_error >= CURSOR_FAST_THRESHOLD ? 4'd0 :
-                             cursor_error >= 8 ? 4'd1 : 4'(CURSOR_SLOW_SHIFT);
-    function automatic signed [11:0] cursor_step(input signed [11:0] delta, input [3:0] amount);
-        reg signed [11:0] magnitude;
-        begin
-            magnitude = (delta < 0 ? -delta : delta) >>> amount;
-            cursor_step = delta < 0 ? -magnitude : magnitude;
-        end
-    endfunction
-
-    wire signed [11:0] dx = $signed({2'b0,pending_x}) - $signed({2'b0,raw_x});
-    wire signed [11:0] dy = $signed({3'b0,pending_y}) - $signed({3'b0,raw_y});
+    wire signed [11:0] dx = $signed({2'b0,pending_x}) - $signed({2'b0,cursor_x});
+    wire signed [11:0] dy = $signed({3'b0,pending_y}) - $signed({3'b0,cursor_y});
     wire [11:0] abs_dx = dx[11] ? -dx : dx;
     wire [11:0] abs_dy = dy[11] ? -dy : dy;
     wire [12:0] speed = {1'b0,abs_dx} + {1'b0,abs_dy};
@@ -137,20 +113,20 @@ module fruit_game #(
         wire signed [10:0] top_edge = $signed({2'b0,y}) - radius;
         wire signed [10:0] bottom_edge = $signed({2'b0,y}) + radius;
         // Separating axis test for a swipe segment against this target's hit box.
-        wire signed [12:0] mid_x2 = $signed({3'b0,pending_x}) + $signed({3'b0,raw_x})
+        wire signed [12:0] mid_x2 = $signed({3'b0,pending_x}) + $signed({3'b0,cursor_x})
                                   - $signed({2'b0,x,1'b0});
-        wire signed [12:0] mid_y2 = $signed({4'b0,pending_y}) + $signed({4'b0,raw_y})
+        wire signed [12:0] mid_y2 = $signed({4'b0,pending_y}) + $signed({4'b0,cursor_y})
                                   - $signed({3'b0,y,1'b0});
         wire signed [24:0] cross_x = dx * mid_y2;
         wire signed [24:0] cross_y = dy * mid_x2;
         wire signed [25:0] axis_distance = {cross_x[24],cross_x} - {cross_y[24],cross_y};
         wire [25:0] abs_cross = axis_distance[25] ? -axis_distance : axis_distance;
-        wire overlap = ($signed({1'b0,pending_x}) >= left_edge || $signed({1'b0,raw_x}) >= left_edge) &&
-                       ($signed({1'b0,pending_x}) <= right_edge || $signed({1'b0,raw_x}) <= right_edge) &&
-                       ($signed({2'b0,pending_y}) >= top_edge || $signed({2'b0,raw_y}) >= top_edge) &&
-                       ($signed({2'b0,pending_y}) <= bottom_edge || $signed({2'b0,raw_y}) <= bottom_edge);
-        wire signed [12:0] a_x = $signed({3'b0,raw_x}) - $signed({3'b0,x});
-        wire signed [12:0] a_y = $signed({4'b0,raw_y}) - $signed({4'b0,y});
+        wire overlap = ($signed({1'b0,pending_x}) >= left_edge || $signed({1'b0,cursor_x}) >= left_edge) &&
+                       ($signed({1'b0,pending_x}) <= right_edge || $signed({1'b0,cursor_x}) <= right_edge) &&
+                       ($signed({2'b0,pending_y}) >= top_edge || $signed({2'b0,cursor_y}) >= top_edge) &&
+                       ($signed({2'b0,pending_y}) <= bottom_edge || $signed({2'b0,cursor_y}) <= bottom_edge);
+        wire signed [12:0] a_x = $signed({3'b0,cursor_x}) - $signed({3'b0,x});
+        wire signed [12:0] a_y = $signed({4'b0,cursor_y}) - $signed({4'b0,y});
         wire signed [12:0] b_x = a_x + $signed(dx);
         wire signed [12:0] b_y = a_y + $signed(dy);
         wire signed [12:0] a_plus = a_x + a_y, b_plus = b_x + b_y;
@@ -282,7 +258,7 @@ module fruit_game #(
             if (pause_round || pending_loss || idle_frames >= 6) begin
                 trail_valid <= 0;
                 trail_energy <= 0;
-            end else if (filter_update && (!pending_sample || pending_present)) begin
+            end else if (pending_sample && pending_present && cursor_visible && speed >= 13'd3) begin
                 trail_x <= {trail_x[29:0],cursor_x};
                 trail_y <= {trail_y[26:0],cursor_y};
                 trail_valid <= trail_energy == 0 ? 4'b0001 : {trail_valid[2:0],1'b1};
@@ -290,20 +266,12 @@ module fruit_game #(
             end
             if (pending_sample) begin
                 cursor_visible <= pending_present;
-                raw_x <= pending_x;
-                raw_y <= pending_y;
+                cursor_x <= pending_x;
+                cursor_y <= pending_y;
                 idle_frames <= 0;
             end else if (idle_frames == 5'd20) begin
                 cursor_visible <= 0;
             end else idle_frames <= idle_frames + 1'b1;
-            if (pending_sample && pending_present && (!cursor_visible || pending_loss || idle_frames >= 6)) begin
-                cursor_x <= pending_x;
-                cursor_y <= pending_y;
-            end else if (filter_update && (!pending_sample || pending_present)) begin
-                cursor_x <= cursor_x + 10'(cursor_step(filter_dx,filter_shift));
-                cursor_y <= cursor_y + 9'(cursor_step(filter_dy,filter_shift));
-            end
-
             if (!playing && start_button && !previous_button) begin
                 playing <= 1;
                 game_over <= 0;

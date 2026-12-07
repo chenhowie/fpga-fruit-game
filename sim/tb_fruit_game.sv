@@ -299,13 +299,16 @@ module tb_fruit_game;
         if (playing || remaining_time != 0) $fatal(1,"Zen ran past 5400 ticks.");
         start_round(0);
         if (best != 12'h001) $fatal(1,"Classic best was overwritten by Arcade or Zen.");
-        // Small jitter is ignored; the display catches up between camera samples.
-        sample(0,0); sample(1,100); sample(1,102);
-        if (game.cursor_x != 100) $fatal(1,"Cursor dead zone failed.");
+        // Each camera sample becomes the cursor position on the next VGA tick.
+        sample(0,0); sample(1,100); sample(1,101,201);
+        if (game.cursor_x != 101 || game.cursor_y != 201)
+            $fatal(1,"The cursor must track one-pixel motion.");
         sample(1,110);
-        if (game.cursor_x != 105) $fatal(1,"Medium motion should be smoothed.");
+        if (game.cursor_x != 110 || game.cursor_y != 200)
+            $fatal(1,"The cursor must move directly to the sample.");
         step_frame();
-        if (game.cursor_x <= 105 || game.cursor_x >= 110) $fatal(1,"Expected interpolation between samples.");
+        if (game.cursor_x != 110 || game.cursor_y != 200)
+            $fatal(1,"The cursor must hold its position between samples.");
         sample(1,160);
         if (game.cursor_x != 160) $fatal(1,"Fast swipe introduced cursor lag.");
         sample(0,0);
@@ -314,8 +317,8 @@ module tb_fruit_game;
         set_targets(4'b0001, 0);
         game.fruit_type[1:0] = 0;
         sample(1,80); sample(1,88);
-        if (game.cursor_x >= 86 || target_active[0])
-            $fatal(1,"Raw swipe should reach the cherry before the displayed cursor.");
+        if (game.cursor_x != 88 || target_active[0])
+            $fatal(1,"The displayed swipe should reach and cut the cherry on the same tick.");
         sample(0,0);
         if (score != 12'h003 || game.cut_award[1:0] != 3 || game.cut_style[1:0] != 0)
             $fatal(1,"Cherry should score three points and retain its cut style.");
