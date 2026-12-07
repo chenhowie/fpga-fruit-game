@@ -18,6 +18,15 @@ module fruit_game (
     output wire [1:0] mode, lives, next_mode,
     output reg [6:0] remaining_time = 0,
     output wire combo_bonus,
+    output reg [3:0] combo_count = 0,
+    output reg [5:0] bonus_frames = 0,
+    output reg [4:0] intro_frames = 0, score_flash = 0,
+    output reg new_best = 0,
+    output reg [5:0] record_frames = 0,
+    output reg [9:0] bomb_x = 0,
+    output reg [8:0] bomb_y = 0,
+    output reg [4:0] penalty_frames = 0,
+    output reg [6:0] penalty_amount = 0,
     output reg [3:0] bomb_flash = 0,
     output reg [59:0] cut_x = 0,
     output reg [53:0] cut_y = 0,
@@ -30,7 +39,7 @@ module fruit_game (
 );
     localparam signed [12:0] GROUND = 13'sd1920;
     localparam signed [12:0] RIGHT_EDGE = 13'sd2560;
-    localparam [4:0] CUT_DURATION = 18;
+    localparam [4:0] CUT_DURATION = 24;
     localparam [1:0] CLASSIC = 0, ARCADE = 1, ZEN = 2;
     reg [1:0] round_mode = CLASSIC, misses_left = 3;
     wire [1:0] selected_mode = mode_switch[1] ? ZEN : mode_switch;
@@ -41,7 +50,6 @@ module fruit_game (
     assign best = mode == CLASSIC ? best_classic : mode == ARCADE ? best_arcade : best_zen;
     reg [9:0] score_value = 0;
     reg [5:0] second_frames = 0;
-    reg [4:0] bonus_frames = 0;
     assign combo_bonus = bonus_frames != 0;
     reg stroke_active = 0;
     reg [3:0] stroke_age = 0, stroke_idle = 0, stroke_fruit = 0;
@@ -135,6 +143,8 @@ module fruit_game (
     wire [2:0] current_bombs = (close_previous ? 3'd0 : stroke_bombs) + {1'b0,bomb_count};
     wire previous_combo = close_previous && stroke_fruit >= 3 && stroke_bombs == 0;
     wire final_combo = round_ends && current_fruit >= 3 && current_bombs == 0;
+    wire [3:0] settled_bombs = (close_previous ? {1'b0,stroke_bombs} : 4'd0) +
+                               (round_ends ? {1'b0,current_bombs} : 4'd0);
 
     function automatic [9:0] settle_stroke(
         input [9:0] current_score,
@@ -204,6 +214,10 @@ module fruit_game (
             previous_button <= start_button;
             if (bomb_flash != 0) bomb_flash <= bomb_flash - 1'b1;
             if (bonus_frames != 0) bonus_frames <= bonus_frames - 1'b1;
+            if (record_frames != 0) record_frames <= record_frames - 1'b1;
+            if (intro_frames != 0) intro_frames <= intro_frames - 1'b1;
+            if (score_flash != 0) score_flash <= score_flash - 1'b1;
+            if (penalty_frames != 0) penalty_frames <= penalty_frames - 1'b1;
             // Up to three airborne targets and one new wave of three can
             // be cut during the same 18-frame effect window.
             for (integer effect = 0; effect < 6; effect = effect + 1)
@@ -243,6 +257,11 @@ module fruit_game (
                 second_frames <= 0;
                 bomb_flash <= 0;
                 bonus_frames <= 0;
+                intro_frames <= 20;
+                score_flash <= 0;
+                penalty_frames <= 0;
+                new_best <= 0;
+                record_frames <= 0;
                 cut_frames <= 0;
                 effect_head <= 0;
                 stroke_active <= 0;
@@ -293,7 +312,15 @@ module fruit_game (
                 if (close_previous || round_ends) begin
                     score_value <= score_after;
                     score <= score_digits;
-                    if (previous_combo || final_combo) bonus_frames <= CUT_DURATION;
+                    if (score_after > score_value) score_flash <= 10;
+                    if (previous_combo || final_combo) begin
+                        bonus_frames <= 39;
+                        combo_count <= final_combo ? current_fruit : stroke_fruit;
+                    end
+                    if (round_mode == ARCADE && settled_bombs != 0) begin
+                        penalty_amount <= {settled_bombs,3'b0};
+                        penalty_frames <= 24;
+                    end
                 end
                 if (round_ends || (close_previous && !swipe)) begin
                     stroke_active <= 0;
@@ -330,11 +357,18 @@ module fruit_game (
                     end
                 end
                 if (bomb_hit) begin
-                    bomb_flash <= 8;
+                    bomb_flash <= 9;
+                    for (integer slot = 0; slot < 3; slot = slot + 1)
+                        if (sliced[slot] && bomb[slot]) begin
+                            bomb_x <= target_x[10*slot +: 10];
+                            bomb_y <= target_y[9*slot +: 9];
+                        end
                     sound <= 2;
                 end
                 if (round_ends) begin
                     if (score_digits > best) begin
+                        new_best <= 1;
+                        record_frames <= 40;
                         case (round_mode)
                             CLASSIC: best_classic <= score_digits;
                             ARCADE: best_arcade <= score_digits;

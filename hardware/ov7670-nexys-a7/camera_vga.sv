@@ -7,6 +7,7 @@ module camera_vga (
     input wire [11:0] pixel_rgb,
     input wire vga_clk, overlay_pixel,
     input wire [11:0] game_rgb,
+    input wire [2:0] camera_tint,
     output wire [9:0] scan_x, scan_y,
     output wire frame_tick,
     output wire [11:0] vga_rgb,
@@ -52,6 +53,7 @@ module camera_vga (
     reg [11:0] test_color = 0;
     reg [11:0] delayed_game_rgb = 0;
     reg delayed_overlay = 0;
+    reg [2:0] delayed_tint = 0;
     assign scan_x = x;
     assign scan_y = y;
     assign frame_tick = x == 0 && y == 480;
@@ -81,6 +83,7 @@ module camera_vga (
         delayed_active <= active;
         delayed_game_rgb <= game_rgb;
         delayed_overlay <= overlay_pixel;
+        delayed_tint <= camera_tint;
         vga_hsync <= !(x >= 656 && x < 752);
         vga_vsync <= !(y >= 490 && y < 492);
         if (x < 160) test_color <= 12'hF00;
@@ -99,10 +102,25 @@ module camera_vga (
         end else x <= x + 1'b1;
     end
 
+    function automatic [3:0] mix_channel(input [3:0] channel, tint, input high_mix);
+        reg [5:0] sum;
+        begin
+            // White/red wash at 1/2 or 1/4 intensity. No video state changes.
+            sum = high_mix ? ({2'b0,channel} + {2'b0,tint}) << 1 :
+                  {2'b0,channel} + {1'b0,channel,1'b0} + {2'b0,tint};
+            mix_channel = sum[5:2];
+        end
+    endfunction
+    wire [11:0] raw_rgb = display_bank ? rgb_b : rgb_a;
+    wire high_mix = delayed_tint[0];
+    wire [3:0] tint_gb = delayed_tint[2] ? 4'd0 : 4'd15;
+    wire [11:0] tinted_rgb = delayed_tint == 0 ? raw_rgb :
+        {mix_channel(raw_rgb[11:8],4'd15,high_mix),
+         mix_channel(raw_rgb[7:4],tint_gb,high_mix),
+         mix_channel(raw_rgb[3:0],tint_gb,high_mix)};
     assign vga_rgb = !delayed_active ? 12'b0 :
                      delayed_overlay ? delayed_game_rgb :
-                     !showing_camera ? test_color :
-                     display_bank ? rgb_b : rgb_a;
+                     !showing_camera ? test_color : tinted_rgb;
 endmodule
 
 module camera_frame_ram (

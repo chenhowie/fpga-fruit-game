@@ -15,7 +15,11 @@ module tb_fruit_game;
     wire [6:0] remaining_time;
     wire [11:0] score, best;
     wire [29:0] cut_frames;
-    wire [3:0] bomb_flash;
+    wire [3:0] bomb_flash, combo_count;
+    wire [5:0] bonus_frames;
+    wire [4:0] intro_frames, score_flash, penalty_frames;
+    wire [6:0] penalty_amount;
+    wire new_best;
 
     fruit_game game (
         .clk(clk), .frame_tick(tick), .start_button(start), .mode_switch(mode_switch),
@@ -24,7 +28,9 @@ module tb_fruit_game;
         .bomb(bomb), .target_x(target_x), .target_y(target_y), .cursor_visible(),
         .cursor_x(), .cursor_y(), .mode(mode), .next_mode(next_mode), .lives(lives),
         .remaining_time(remaining_time), .combo_bonus(combo_bonus),
-        .bomb_flash(bomb_flash), .cut_x(), .cut_y(), .cut_frames(cut_frames),
+        .bomb_flash(bomb_flash), .combo_count(combo_count), .bonus_frames(bonus_frames),
+        .intro_frames(intro_frames), .score_flash(score_flash), .penalty_frames(penalty_frames),
+        .penalty_amount(penalty_amount), .new_best(new_best), .cut_x(), .cut_y(), .cut_frames(cut_frames),
         .cut_award(), .cut_style(), .score(score), .best(best), .sound()
     );
 
@@ -135,7 +141,7 @@ module tb_fruit_game;
         set_targets(3'b011, 3'b010);
         sample(1,50);
         sample(1,250);
-        if (!game_over || playing || score != 12'h001 || bomb_flash != 8)
+        if (!game_over || playing || score != 12'h001 || bomb_flash != 9)
             $fatal(1,"Classic bomb should end the game with same-frame fruit counted.");
 
         start_round(1);
@@ -156,7 +162,7 @@ module tb_fruit_game;
         repeat (5) step_frame();
         if (score != 0) $fatal(1,"Stroke settled before the inactivity limit.");
         step_frame();
-        if (score != 12'h005 || !combo_bonus) $fatal(1,"Three successive samples in one swipe should score five.");
+        if (score != 12'h005 || !combo_bonus || combo_count != 3 || bonus_frames != 39 || score_flash != 10) $fatal(1,"Three successive samples in one swipe should score five.");
 
         set_targets(3'b111, 0);
         sample(0,0); sample(1,50); sample(1,140);
@@ -168,7 +174,7 @@ module tb_fruit_game;
 
         set_targets(3'b111, 3'b010);
         sample(1,50); sample(1,350); sample(0,0);
-        if (score != 12'h002 || !playing) $fatal(1,"Arcade bomb must cancel combo and deduct eight points.");
+        if (score != 12'h002 || !playing || penalty_frames != 24 || penalty_amount != 8) $fatal(1,"Arcade bomb must cancel combo and deduct eight points.");
         set_targets(3'b001, 3'b001);
         sample(1,50); sample(1,150); sample(0,0);
         if (score != 0 || !playing) $fatal(1,"Arcade penalty should saturate at zero.");
@@ -186,14 +192,14 @@ module tb_fruit_game;
         set_targets(3'b100, 0);
         if (remaining_time != 1 || !playing) $fatal(1,"Arcade counted down early.");
         sample(1,250); step_frame(); sample(1,350);
-        if (playing || !game_over || remaining_time != 0 || score != 12'h002 || best != 12'h002)
+        if (playing || !game_over || remaining_time != 0 || score != 12'h002 || best != 12'h002 || !new_best)
             $fatal(1,"Arcade must settle the final-frame cut at timeout.");
 
         start_round(1);
         repeat (3599) step_frame();
         if (!playing || remaining_time != 1 || score != 0) $fatal(1,"Arcade must last 3600 ticks with no miss penalty.");
         step_frame();
-        if (playing || remaining_time != 0 || best != 12'h002) $fatal(1,"Arcade timeout or best retention failed.");
+        if (playing || remaining_time != 0 || best != 12'h002 || new_best) $fatal(1,"Arcade timeout or best retention failed.");
 
         start_round(3);
         if (mode != 2 || remaining_time != 90 || best != 0) $fatal(1,"Mode 11 must alias Zen.");

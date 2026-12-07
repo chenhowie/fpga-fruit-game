@@ -143,7 +143,14 @@ module camera_tracker_top (
     wire [2:0] target_active, bomb;
     wire [1:0] mode, next_mode, lives, sound;
     wire [6:0] remaining_time;
-    wire combo_bonus;
+    wire [3:0] combo_count;
+    wire [5:0] bonus_frames, record_frames;
+    wire [4:0] intro_frames, score_flash, penalty_frames;
+    wire new_best;
+    wire [9:0] bomb_x;
+    wire [8:0] bomb_y;
+    wire [6:0] penalty_amount;
+    wire [2:0] camera_tint;
     wire [3:0] bomb_flash;
     wire [59:0] cut_x;
     wire [53:0] cut_y;
@@ -158,7 +165,9 @@ module camera_tracker_top (
         .bomb(bomb), .target_x(target_x), .target_y(target_y),
         .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
         .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
-        .bomb_flash(bomb_flash), .combo_bonus(combo_bonus), .cut_x(cut_x), .cut_y(cut_y),
+        .bomb_flash(bomb_flash), .combo_bonus(), .combo_count(combo_count), .bonus_frames(bonus_frames),
+        .intro_frames(intro_frames), .score_flash(score_flash), .new_best(new_best), .record_frames(record_frames),
+        .bomb_x(bomb_x), .bomb_y(bomb_y), .penalty_frames(penalty_frames), .penalty_amount(penalty_amount), .cut_x(cut_x), .cut_y(cut_y),
         .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_vertical(cut_vertical),
         .trail_x(trail_x), .trail_y(trail_y), .trail_valid(trail_valid), .trail_energy(trail_energy),
         .best(best), .sound(sound)
@@ -168,7 +177,9 @@ module camera_tracker_top (
         .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible),
         .target_x(target_x), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
         .remaining_time(remaining_time), .mode(mode), .next_mode(next_mode), .lives(lives), .score(score),
-        .bomb_flash(bomb_flash), .combo_bonus(combo_bonus), .cut_x(cut_x), .cut_y(cut_y),
+        .bomb_flash(bomb_flash), .camera_tint(camera_tint), .combo_count(combo_count), .bonus_frames(bonus_frames),
+        .intro_frames(intro_frames), .score_flash(score_flash), .new_best(new_best), .record_frames(record_frames),
+        .bomb_x(bomb_x), .bomb_y(bomb_y), .penalty_frames(penalty_frames), .penalty_amount(penalty_amount), .cut_x(cut_x), .cut_y(cut_y),
         .cut_frames(cut_frames), .cut_award(cut_award), .cut_style(cut_style), .cut_vertical(cut_vertical),
         .trail_x(trail_x), .trail_y(trail_y), .trail_valid(trail_valid), .trail_energy(trail_energy),
         .best(best), .color(game_rgb), .overlay_pixel(overlay_pixel)
@@ -177,7 +188,7 @@ module camera_tracker_top (
         .cam_clk(cam_pclk), .cam_reset(reset_capture), .pixel_valid(pixel_valid),
         .frame_end(frame_end), .frame_ok(frame_ok), .pixel_x(pixel_x), .pixel_y(pixel_y),
         .pixel_rgb(pixel_rgb), .vga_clk(pixel_clk),
-        .overlay_pixel(overlay_pixel), .game_rgb(game_rgb),
+        .overlay_pixel(overlay_pixel), .game_rgb(game_rgb), .camera_tint(camera_tint),
         .scan_x(scan_x), .scan_y(scan_y), .frame_tick(frame_tick),
         .vga_rgb({vga_r, vga_g, vga_b}), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync)
     );
