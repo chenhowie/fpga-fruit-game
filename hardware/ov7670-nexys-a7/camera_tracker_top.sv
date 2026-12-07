@@ -5,7 +5,12 @@ module camera_tracker_top (
     input wire [7:0] cam_data,
     output wire cam_xclk, cam_reset_n, cam_pwdn,
     inout wire cam_sioc, cam_siod,
-    output wire [6:0] led
+    output wire [6:0] led,
+    output wire [3:0] vga_r, vga_g, vga_b,
+    output wire vga_hsync, vga_vsync,
+    input wire start_button,
+    input wire [2:0] switches,
+    output wire audio_pwm, audio_enable
 );
     reg [2:0] xclk_counter = 0;
     always @(posedge clk100mhz) xclk_counter <= xclk_counter + 1'b1;
@@ -86,6 +91,64 @@ module camera_tracker_top (
             if (idle_cycles == 27'd99_999_999) live <= 0;
         end
     end
+
+    wire pixel_clk, frame_tick, inset_pixel;
+    wire [9:0] scan_x, scan_y;
+    wire [11:0] game_rgb;
+    vga_pixel_clock display_clock (.clk100mhz(clk100mhz), .pixel_clk(pixel_clk));
+
+    (* ASYNC_REG = "TRUE" *) reg [3:0] controls_meta = 0, controls = 0;
+    reg last_button = 0, stable_button = 0, preview = 0;
+    always @(posedge pixel_clk) begin
+        controls_meta <= {start_button,switches};
+        controls <= controls_meta;
+        if (frame_tick) begin
+            last_button <= controls[3];
+            if (last_button == controls[3]) stable_button <= last_button;
+            preview <= controls[2];
+        end
+    end
+
+    wire sample_valid, sample_present;
+    wire [9:0] sample_x, target_x, cursor_x;
+    wire [8:0] sample_y, target_y, cursor_y;
+    tracking_mailbox tracking (
+        .src_clk(cam_pclk), .src_valid(result_valid), .src_present(hand_present && valid_frame),
+        .src_x(hand_x), .src_y(hand_y), .dst_clk(pixel_clk),
+        .dst_valid(sample_valid), .dst_present(sample_present), .dst_x(sample_x), .dst_y(sample_y)
+    );
+
+    wire playing, game_over, target_active, bomb, cursor_visible;
+    wire [1:0] lives, combo, difficulty, sound;
+    wire [11:0] score, best;
+    fruit_game game (
+        .clk(pixel_clk), .frame_tick(frame_tick), .start_button(stable_button),
+        .difficulty_switch(controls[1:0]), .sample_valid(sample_valid),
+        .sample_present(sample_present), .sample_x(sample_x), .sample_y(sample_y),
+        .playing(playing), .game_over(game_over), .target_active(target_active),
+        .bomb(bomb), .target_x(target_x), .target_y(target_y),
+        .cursor_visible(cursor_visible), .cursor_x(cursor_x), .cursor_y(cursor_y),
+        .lives(lives), .combo(combo), .difficulty(difficulty), .score(score),
+        .best(best), .sound(sound)
+    );
+    game_display graphics (
+        .x(scan_x), .y(scan_y), .playing(playing), .game_over(game_over),
+        .target_active(target_active), .bomb(bomb), .cursor_visible(cursor_visible),
+        .target_x(target_x), .target_y(target_y), .cursor_x(cursor_x), .cursor_y(cursor_y),
+        .lives(lives), .combo(combo), .difficulty(difficulty), .score(score),
+        .best(best), .color(game_rgb), .camera_pixel(inset_pixel)
+    );
+    camera_vga display (
+        .cam_clk(cam_pclk), .cam_reset(reset_capture), .pixel_valid(pixel_valid),
+        .frame_end(frame_end), .frame_ok(frame_ok), .pixel_x(pixel_x), .pixel_y(pixel_y),
+        .pixel_rgb(pixel_rgb), .vga_clk(pixel_clk), .preview_mode(preview),
+        .inset_pixel(inset_pixel), .game_rgb(game_rgb),
+        .scan_x(scan_x), .scan_y(scan_y), .frame_tick(frame_tick),
+        .vga_rgb({vga_r, vga_g, vga_b}), .vga_hsync(vga_hsync), .vga_vsync(vga_vsync)
+    );
+    game_audio audio (
+        .clk(pixel_clk), .sound(sound), .audio_pwm(audio_pwm), .audio_enable(audio_enable)
+    );
 
     assign led[0] = configured;
     assign led[1] = live;

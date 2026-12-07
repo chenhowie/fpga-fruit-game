@@ -1,6 +1,6 @@
-# OV7670 與 Nexys A7-100T 上板測試
+# FPGA 體感切水果｜Nexys A7-100T
 
-這份專案使用攝影機的即時像素驗證紅色物體追蹤，結果顯示在板上的 LED。
+用 OV7670 拍攝紅色手套，揮手操控 VGA 上的黃色十字切水果。右下角顯示即時攝影機畫面，板上 LED 可用來檢查收圖和追蹤。
 適用對外提供 D0–D7、PCLK、VSYNC、HREF、XCLK、SIOC、SIOD 的平行 DVP 模組。
 若模組上有 FIFO 且排針是 RCLK、WEN、RRST 等 FIFO 介面，需使用不同的接收程式。
 
@@ -29,7 +29,7 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
 
 ## 在 Vivado 建置與燒錄
 
-1. Clone 整份 GitHub repo 或下載整份 repo 的 ZIP 並解壓縮，例如 C:/fpga/fpga-fruit-game。
+1. Clone 整份 GitHub repo，或下載整份 repo 的 ZIP 並解壓縮到本機，例如 C:/fpga/fpga-fruit-game。
    保留 repo 的資料夾結構，建置腳本會使用 repo 內 rtl/ 的手套追蹤核心。
 2. 開啟 Vivado，在下方 Tcl Console 輸入下列命令，路徑換成自己的解壓位置。
 
@@ -38,7 +38,7 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
    ```
 
    腳本建立 Nexys A7-100T 的 Vivado 專案、加入來源和 XDC、設定 top、跑綜合與實作。
-   如果要用 GUI 手動加檔，把本目錄的三個 .sv 和 repo 的 rtl/ 內兩個 .sv 加入 Design Sources，
+   如果要用 GUI 手動加檔，把本目錄的所有 .sv 和 repo 的 rtl/ 內兩個 .sv 加入 Design Sources，
    再把本目錄的 .xdc 加入 Constraints，
    將 camera_tracker_top 設成 Design Top，Part 選 xc7a100tcsg324-1，再按 Generate Bitstream。
 3. 確認建置完成且 build/timing_summary.txt 內時序通過。
@@ -46,7 +46,27 @@ VCC 按模組板標示供電，只有標明可用 3.3 V 的模組才接 Pmod 的
 4. 接板子的 USB JTAG 並上電。在 Vivado 點 Open Hardware Manager → Open Target →
    Auto Connect → Program Device，選剛產生的 .bit。
 
-## 實測
+## 接螢幕、開始遊戲
+
+1. 把 VGA 線接到板上 VGA 接頭，螢幕輸入選 VGA／PC。HDMI 螢幕需要 VGA 輸入、HDMI 輸出的主動轉換器。VGA 輸出是 640×480、約 60 Hz。
+2. 燒錄後，先把 **SW2 撥到 ON**，應看到全螢幕攝影機預覽。沒有完整影像時會顯示四色直條。確認 LD1 亮，拿紅手套在鏡頭前測 LD2。確認完成後把 **SW2 撥回 OFF** 進入遊戲畫面。
+3. 用 **SW1、SW0** 設定難度，然後按住板子中間 **BTNC** 約半秒並放開。00 是簡單，01 是普通，10 或 11 是困難。難度會在每局開始時讀取。困難模式的發射節奏更快，炸彈更常出現。
+4. 每局三條命。揮動紅手套讓黃色十字劃過橘色水果即可得分。黑色紅框帶十字的是炸彈，切到炸彈或漏掉水果會扣一條命。連續切中依序加 1、2、3 分，之後每顆最多加 3 分。扣命時連擊歸零。
+5. 畫面上方顯示 SCORE（分數）、BEST（最高分）、LIFE（生命）、COMBO（連擊）和 LEVEL（難度）。GAME OVER 後再按 BTNC 開新一局。最高分跨局保留，斷電或重新燒錄後歸零。
+6. 要聽音效，將耳機或主動式喇叭接到板上的 3.5 mm 音訊輸出。切中、扣命與遊戲結束使用不同音高。
+
+## 第一次上板的驗收
+
+| 操作 | 預期結果 |
+|---|---|
+| SW2 開啟查看預覽 | 手移動時攝影機畫面跟著更新，LD1 亮 |
+| SW2 關閉，紅手套從左移到右 | 黃色十字跟隨手套，右下角顯示即時影像 |
+| 按 BTNC，揮手劃過兩顆水果 | 分數先加 1 再加 2，COMBO 顯示 2 |
+| 移開紅手套再放回 | 黃色十字先消失，重新出現時從新座標開始 |
+| 切到炸彈或讓水果掉落 | 扣命並重置連擊 |
+| 三條命用完後按 BTNC | 新一局從零分、三條命開始，BEST 保留 |
+
+## 用 LED 驗證追蹤
 
 | LED | 意義 |
 |---|---|
@@ -65,5 +85,17 @@ LD0 亮但 LD1 不亮時，先依接線表核對 GND、XCLK、PCLK、VSYNC、HRE
 以及攝影機的 RGB565 高位元組是否先出。預設門檻在 camera_tracker_top.sv，
 red_min 為 8，red_delta 為 3。
 
-本測試的畫面由 OV7670 輸入，觀測介面是 LED。VGA 畫面與切水果計分屬於後續整合。
+## RTL 模擬
+
+在整份專案根目錄，用 Bash 和 Icarus Verilog 執行：
+
+```bash
+iverilog -g2012 -Wall -s tb_fruit_game -o /tmp/fruit_game.vvp \
+  hardware/ov7670-nexys-a7/fruit_game.sv sim/tb_fruit_game.sv
+vvp /tmp/fruit_game.vvp
+```
+
+這組測試涵蓋揮手線段、追蹤中斷、計分、連擊、炸彈、漏接、遊戲結束與重新開始。
+硬體建置和時序以 Vivado 的報告為準。
+
 腳位依 Digilent Nexys-A7-100T-Master.xdc，初始化的 VGA/RGB565 設定參考 Linux OV7670 驅動。
